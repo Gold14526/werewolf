@@ -420,3 +420,43 @@ test('Postgres reopens a mixed legacy and current wolf history without disclosin
     assert.ok(v.log.every(row => !row.text.includes('狼人投票：')));
   }
 });
+
+test('Postgres restart preserves compound night actions, granted abilities and private role state', async t => {
+  const disk = await diskStore(t);
+  let g = game({
+    roles: { wolf: 1, hiddenWolf: 1, villager: 4, magician: 1, miracleMerchant: 1, dreamer: 1 },
+    victory: 'side', sheriff: false, nightSeconds: 30, otherNightSeconds: 30, daySeconds: 60,
+  });
+  const magician = rolePlayer(g, 'magician'), merchant = rolePlayer(g, 'miracleMerchant'), dreamer = rolePlayer(g, 'dreamer');
+  const villagers = g.players.filter(p => p.role === 'villager');
+  submit(g, magician.id, { type: 'magician', targetId: villagers[0].id, secondTargetId: villagers[1].id });
+  const pair = plain(viewGame(g, magician.id).action.selected);
+  const originalDeadline = g.deadline;
+  await disk.save(g);
+  g = await disk.reopen();
+  assert.ok(g.deadline > originalDeadline, 'server downtime rebases the active action deadline');
+  assert.deepEqual(viewGame(g, magician.id).action.selected, pair);
+  assert.equal(viewGame(g, villagers[0].id).action, null);
+  assert.equal(viewGame(g, rolePlayer(g, 'wolf').id).players.find(p => p.id === rolePlayer(g, 'hiddenWolf').id).role, undefined);
+  advance(g, g.deadline);
+  assert.equal(viewGame(g, merchant.id).action.type, 'miracleMerchant');
+  submit(g, merchant.id, { type: 'miracleMerchant', targetId: dreamer.id, choice: 'guard' });
+  advance(g, g.deadline);
+  assert.equal(viewGame(g, dreamer.id).action.type, 'dreamer');
+  submit(g, dreamer.id, { type: 'dreamer', targetId: villagers[3].id });
+  for (let steps = 0; viewGame(g, dreamer.id).action?.type !== 'luckySkill'; steps++) {
+    assert.ok(steps < 12 && g.phase === 'night');
+    advance(g, g.deadline);
+  }
+  submit(g, dreamer.id, { type: 'luckySkill', targetId: villagers[2].id });
+  await disk.save(g);
+  g = await disk.reopen(3600_000);
+  const luckyView = viewGame(g, dreamer.id);
+  assert.equal(luckyView.myRole, 'dreamer');
+  assert.equal(luckyView.action.skill, 'guard');
+  assert.equal(luckyView.action.selected.targetId, villagers[2].id);
+  assert.equal(luckyView.submitted, true);
+  advance(g, g.deadline);
+  assert.notEqual(g.phase, 'night');
+  assert.ok(g.players.every(p => p.alive));
+});

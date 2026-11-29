@@ -297,6 +297,17 @@ body {
 .lg-page .action-panel h3 { margin-bottom: 8px; font-size: 16px; }
 .lg-page .target { border-radius: 3px; }
 .lg-page .target.selected { background: #3498db; border-color: #3498db; }
+.lg-target-summary { padding: 9px 11px; border-left: 3px solid #3498db; background: #edf5fb; overflow-wrap: anywhere; }
+.lg-ability-choices { min-width: 0; margin: 14px 0; padding: 4px 11px 0; border: 1px solid #d7e7f2; border-radius: 3px; }
+.lg-ability-choices legend { padding: 0 5px; color: #476076; font-size: 14px; }
+.lg-ability-choices .targets { margin-top: 6px; }
+.lg-gift-card { margin: 12px 0; padding: 12px; border: 1px solid #ded2e7; border-radius: 3px; background: #faf7fc; color: #54396b; }
+.lg-gift-card > .badge { margin-left: 7px; }
+.lg-gift-card p { margin-bottom: 0; }
+.lg-skill-messages { padding-left: 20px; font-size: 13px; overflow-wrap: anywhere; }
+.role-counters .counter-item { min-width: 0; }
+.role-counters .counter-item button,
+.role-counters .counter-item output { flex-shrink: 0; }
 
 .lg-statement { font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .lg-statement h2 { margin: 28px 0 16px; }
@@ -569,3 +580,9 @@ body {
 .lg-background .waiting-spectators ul { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; margin: 5px 0 0; padding: 0; }
 .lg-background .waiting-spectators li { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .lg-background .waiting-spectators li > span { overflow-wrap: anywhere; }
+
+@media (max-width: 420px) {
+  .role-counters { grid-template-columns: minmax(0, 1fr); }
+  .lg-ability-choices .target { flex: 1 1 auto; }
+  .lg-gift-card > .badge { margin-left: 0; }
+}

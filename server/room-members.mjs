@@ -1,4 +1,4 @@
-import { STANDARD_CONFIG, advance, isPendingDeath, isWolfRole, migrateNightConfig, viewGame } from '../web/engine.js';
+import { STANDARD_CONFIG, advance, canReadWolfChat, isPendingDeath, migrateNightConfig, viewGame } from '../web/engine.js';
 
 const denied = () => Object.assign(new Error('观战时不能进行此操作'), { status: 403 });
 export const capacity = room => Object.values(room.config.roles).reduce((sum, count) => sum + count, 0);
@@ -205,7 +205,7 @@ export function gameView(game, id, spectator = false) {
 
 export function messagesFor(room, id, spectator) {
   const showWolfChat = !spectator && !isPendingDeath(room.game, id)
-    && (room.game?.phase === 'finished' || isWolfRole(room.game?.players.find(p => p.id === id)?.role));
+    && (room.game?.phase === 'finished' || (room.game && canReadWolfChat(room.game, id)));
   // Archived rooms also pass through this projection on their first replay.
   preserveMessageSeats(room);
   return room.messages.filter(m => m.channel !== 'wolf' || showWolfChat);

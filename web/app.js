@@ -15,7 +15,7 @@ const state = {
   page:'lobby', name:storage.get('name','玩家'+Math.floor(1000+Math.random()*9000)),
   apiBase:(storage.get('apiBase') || defaultApi).replace(/\/+$/,''),
   token:'', player:null, online:false, checking:true, room:null, memberships:[], rooms:[], history:[], standings:[],
-  demo:false, demoGame:null, demoHistory:[], replay:null, target:null, actionKey:'', draft:'', wolfDraft:'',
+  demo:false, demoGame:null, demoHistory:[], replay:null, target:null, secondTarget:null, actionChoice:null, actionKey:'', draft:'', wolfDraft:'',
   config:copy(STANDARD_CONFIG), modal:null, skill:null, kick:null, busy:false, pollFailures:0,
   pendingInvite: /^\d{6}$/.test(new URL(location.href).searchParams.get('room')||'') ? new URL(location.href).searchParams.get('room') : null,
 };
@@ -33,8 +33,8 @@ function toast(message){$('#toast').textContent=message;$('#toast').classList.ad
 function modal(title,body){state.modal=title;$('#modal-root').innerHTML=`<div class="overlay"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title">${title}</h2><button class="close" data-do="close-modal" aria-label="关闭">×</button></div><div class="modal-body">${body}</div></section></div>`;setTimeout(()=>$('.modal input,.modal button,.modal select')?.focus(),0);}
 function closeModal(){state.modal=null;state.skill=null;state.kick=null;$('#modal-root').innerHTML='';}
 function rules(){return `<ol class="rules-list">
-  <li><strong>身份：</strong>默认 12 人标准局，${roleTags(STANDARD_CONFIG)}。开局随机分配身份；狼人知道同伴，其他玩家只知道自己。</li>
-  <li><strong>天黑：</strong>守卫、狼人、预言家、女巫依次行动。玩家和观战者都可以在题目背景或提交文件中看到当前阶段和剩余时间。同一身份有多人时，每人独立确认自己的行动，截止前可改选或放弃。狼队行动时可在队内频道讨论并选择袭击目标，白天可在「提交文件」查看队内聊天和历夜刀口；预言家独自获知查验结果。已配置的夜间阶段保留固定时长，不因对应身份出局而跳过。未操作至超时视为放弃。</li>
+  <li><strong>身份：</strong>默认 12 人标准局，${roleTags(STANDARD_CONFIG)}。自选房可配置 19 种身份，均可重复选择；开局随机分配身份。狼队按角色规则认识同伴，其他玩家只知道自己的身份和私人技能结果。</li>
+  <li><strong>天黑：</strong>已配置的角色按阶段依次行动，当前阶段和剩余时间对所有人可见；请在「提交答案 → 提交文件」操作。同一身份有多人时，每人独立确认自己的行动，截止前可改选。混合角色的夜序为噩梦之影、魔术师、奇迹商人、摄梦人、守卫、狼人袭击、狼美人、预言家、女巫、猎魔人、守墓人、幸运儿技能，最后统一结算；未配置的阶段不会出现。已配置的夜间阶段不因对应身份出局而跳过。可放弃的技能超时视为放弃；摄梦人和噩梦之影必须选择目标，超时按规则自动选择合法目标。狼队权限允许时可讨论并查看历夜刀口。</li>
   <li><strong>女巫与守卫：</strong>每名女巫各有一瓶解药和一瓶毒药，每晚最多用一瓶，标准局仅首夜被刀可自救，开房可调整；守卫不能连续守同一人。同守同救仍会死亡。</li>
   <li><strong>天亮：</strong>公布死亡玩家，不公开身份。首夜出局者可发表遗言。白天轮流发言时，只要有警长，无论昨夜有几人出局，都从警长选定一侧的最近存活玩家开始，警长最后发言。无警长时，从今晨出局者中最小的座号往后数，由下一位存活玩家先发言，之后按座号递增，末号后回到 1 号。无警长的平安夜从最小的存活座号开始。只有当前发言者可以发送，也可点击「结束发言」。未轮到时可先写草稿。轮到时连续 60 秒未键入会被判定为挂机，此后每次发言只有 2 秒，点击「回到游戏」可恢复。</li>
   <li><strong>投票：</strong>具有投票权的存活玩家同时投票，点击头像即可投给该玩家，截止前可随时改票或弃权，不能投自己；警长放逐票计 1.5 票。投票结束后公布票型；平票玩家再发言并重新投票，再次平票则无人出局。</li>
@@ -42,6 +42,15 @@ function rules(){return `<ol class="rules-list">
   <li><strong>狼王与白狼王：</strong>开房时均可配置多名，每人独立发动自己的技能。两者都参与夜间袭击和狼人队内交流。狼王出局可开枪，但被毒杀、自爆、骑士决斗或白狼王带走时不能开枪。白狼王仅在白天或警上发言阶段可自爆并带走一名玩家，也可选择只自爆；非自爆出局不能带人。白狼王及其带走的玩家没有遗言，被带走者不能发动死亡技能。</li>
   <li><strong>愚者：</strong>首次被投票放逐时翻牌免死，仍可发言，之后不能投票，也不能再被投票放逐；夜间袭击、毒药和技能仍可使其出局。翻牌时若持有警徽，警徽流失。</li>
   <li><strong>骑士：</strong>白天发言阶段可发动一次决斗。目标是狼人则目标出局并直接进入黑夜；目标是好人则目标存活、骑士出局，继续白天流程。</li>
+  <li><strong>摄梦人：</strong>每夜选择一名其他存活玩家成为梦游者，使其免受当夜夜间伤害。连续两夜摄梦同一人，或摄梦人当夜死亡，梦游者会梦亡。</li>
+  <li><strong>魔术师：</strong>每夜可交换两名不同存活玩家的技能目标，可以包含自己，也可以放弃；每个座位整局只能参与一次交换，所有魔术师共享已交换名单。交换的是技能目标，不是身份或座位。</li>
+  <li><strong>猎魔人与守墓人：</strong>猎魔人从第二夜起可狩猎一名其他存活玩家：目标是狼人则目标死亡，目标是好人则自己死亡；猎魔人免疫毒药。守墓人自动私下得知前一白天真正被放逐者的阵营，没有放逐者时没有新结果。</li>
+  <li><strong>奇迹商人：</strong>整局可赠送一次技能，选择一名其他存活玩家，再从查验、毒药、守护中选择一种。赠送给狼人会使商人死亡，狼人不会获得技能。好人幸运儿从获赠当夜起，可独立使用一次赠技，也可留待之后使用；原身份与本职技能不变。每人同时最多持有一份未使用赠技；重复赠送在阶段截止时私下提示失败，不消耗商人的机会，也不公开幸运儿身份。商人放弃赠送不会消耗机会。</li>
+  <li><strong>噩梦之影：</strong>每夜必须恐惧一名其他存活玩家，不能连续恐惧同一人；被恐惧者当夜不能发动技能。恐惧到狼人时，整个狼队当夜不能袭击。首夜恐惧完成后才与狼队互认。</li>
+  <li><strong>狼美人：</strong>每夜可魅惑一名其他存活玩家，不能连续魅惑同一人，也可以放弃。自己死亡时，当前被魅惑者随之死亡；被骑士决斗击杀时不能发动连带。狼美人不能自刀或自爆。</li>
+  <li><strong>血月使徒：</strong>自爆后封印好人阵营下一夜的技能。若是场上最后一名狼人且被投票放逐，会公开身份并延命一夜，留下最后一刀；这一夜不封印好人技能，到期强制死亡，保护不能延长。最后一名狼人直接自爆则立即判好人获胜。</li>
+  <li><strong>隐狼：</strong>属于狼阵营，自己认识狼队，其他狼人不认识隐狼；不参与通常的狼队袭击和频道，其他非隐狼狼人全部出局后接刀。预言家的查验始终显示好人，隐狼不能自爆。</li>
+  <li><strong>混合角色结算：</strong>魔术师交换只影响当夜后续技能的目标；多名魔术师同夜选到重叠座位时，座号较小者先结算，后者私下获知交换失败且不消耗机会。夜间梦游保护可阻挡殉情，白天没有梦游保护；梦亡和殉情仍会继续结算已建立的摄梦、魅惑关系。梦亡、殉情或当夜受到恐惧、血月封印的猎人和狼王不能开枪。天亮后的可发动开枪按白天处理，不受前夜摄梦或交换影响。最后一名狼美人先结算殉情，再判断胜负；若殉情使好人满足屠边或屠城失败条件，判狼队获胜。</li>
   <li><strong>上警：</strong>12 人标准局默认开启上警，自选房可以关闭。首夜结束后先竞选警长，再公布死讯；首夜被袭击的玩家也能参加竞选。报名上警后依次发言，可在投票开始前退水；只有本轮未报名的警下玩家投票，退水玩家不能投票。平票加赛一次，再次平票或全员弃票则本局无警长。警长可选择白天发言方向，并在常规白天最后发言，放逐票计 1.5 票；出局时可移交警徽或撕毁，超时视为撕毁。警上发言期间狼人自爆会中止竞选并使警徽流失，结算首夜死讯后直接进入下一夜。</li>
   <li><strong>胜负：</strong>狼人全部出局则好人获胜。默认屠边：村民全部出局或神职全部出局，狼人获胜；自定义可选屠城，须淘汰所有好人。屠边局至少各有一名村民和神职，屠城局可以没有村民。出局已达成胜利条件时立即结算，例如最后一名狼人是狼王，或屠边局的最后一名神职是猎人，他们出局时均无须等待开枪。其余胜负条件均未达成时，全体存活玩家挂机判平局。超过 20 夜也判平局。</li>
   <li><strong>复盘：</strong>结束后公开所有身份，可查看发言、夜间行动和队内聊天。私密房间的记录仅参与者可查看。本版为文字游戏，房间配置与完整进度均由联机服务保存。</li>
@@ -98,16 +107,18 @@ function shell(content) {
 }
 
 function historyTable(list,empty='暂无已结束的对局'){return `<div class="table-wrap"><table class="table"><thead><tr><th>对局</th><th>结果</th><th>天数</th><th>结束时间</th></tr></thead><tbody>${list.length?list.map(g=>`<tr><td><button class="link-button history-link" data-history="${escape(g.code)}">#${escape(g.code)}</button>${g.demo?' <small class="muted">试玩</small>':''}</td><td><span class="badge ${g.winner==='wolf'?'wolf':g.winner==='good'?'good':'villager'}">${resultLabel(g.winner)}</span></td><td>${escape(g.round)}</td><td>${formatTime(g.endedAt)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty-row">${empty}</td></tr>`}</tbody></table></div>`;}
-const NIGHT_PHASES=['night','guard','wolf','seer','witch'];
-const nightLabels={guard:'守卫行动',wolf:'狼人行动',seer:'预言家行动',witch:'女巫行动'};
+const nightLabels={nightmare:'噩梦之影行动',magician:'魔术师行动',miracleMerchant:'奇迹商人行动',dreamer:'摄梦人行动',guard:'守卫行动',wolf:'狼人行动',wolfBeauty:'狼美人行动',witch:'女巫行动',seer:'预言家行动',demonHunter:'猎魔人行动',gravekeeper:'守墓人结果',luckySkill:'幸运儿技能'};
+const NIGHT_PHASES=['night',...Object.keys(nightLabels)];
 const currentNightAction=g=>NIGHT_PHASES.includes(g?.phase)&&Object.hasOwn(nightLabels,g?.action?.type)?g.action:null;
+const giftLabels={seer:'查验',poison:'毒药',guard:'守护'};
+const giftDescriptions={seer:'选择一名其他存活玩家，私下获知其查验结果。',poison:'选择一名存活玩家使用一次毒药。',guard:'选择一名存活玩家，使其当夜受到守护。'};
 const isVoting = g => ['vote','sheriff_vote'].includes(g?.phase);
 const selfSaveLabels = {none:'不能自救',first:'仅第一晚被刀可以自救',always:'可以自救'};
 const CODE_LANGUAGES=[['cpp14','C++14'],['cpp17','C++17'],['cpp20','C++20'],['c','C'],['python3','Python 3'],['java17','Java 17'],['rust','Rust'],['javascript','JavaScript']];
 function syncActionKey(room){
   const g=room?.game,night=currentNightAction(g);
-  const key=g?JSON.stringify([room.code,g.round,g.phase,g.action?.type,g.currentSpeakerId,night?.deadline??g.deadline,night?.selected]):'';
-  if(state.actionKey!==key){state.actionKey=key;state.target=night?.selected?.targetId??null;if(state.skill){const submitted=state.skill.submitting;closeModal();if(!submitted)toast('阶段已变化，请重新选择技能目标');}}
+  const key=g?JSON.stringify([state.apiBase,state.player?.id,room.code,room.createdAt,g.round,g.phase,g.action?.type,g.action?.skill,g.currentSpeakerId,night?.deadline??g.deadline,night?.selected]):'';
+  if(state.actionKey!==key){state.actionKey=key;state.target=night?.selected?.targetId??null;state.secondTarget=night?.selected?.secondTargetId??null;state.actionChoice=night?.selected?.choice??null;if(state.skill){const submitted=state.skill.submitting;closeModal();if(!submitted)toast('阶段已变化，请重新选择技能目标');}}
 }
 function gameArea(room, awayNotice) {
   const open = state.gameAreaOpen;
@@ -177,7 +188,7 @@ function identityPanel(room) {
   const game = room.game;
   const skills = [
     game.canDuel ? '<button class="btn danger small" data-do="duel">骑士决斗</button>' : '',
-    game.canExplode ? `<button class="btn danger small" data-do="explode">${game.myRole === 'whiteWolfKing' ? '白狼王自爆带人' : '狼人自爆'}</button>` : '',
+    game.canExplode ? `<button class="btn danger small" data-do="explode">${game.myRole === 'whiteWolfKing' ? '白狼王自爆带人' : game.myRole === 'bloodMoonApostle' ? '血月使徒自爆' : '狼人自爆'}</button>` : '',
   ].join('');
   return `<div class="lg-personal-role"><div class="lg-tags"><span class="lg-identity-tag">你的身份：${escape(ROLE_INFO[role].name)}</span></div>
     <p class="small">${escape(ROLE_INFO[role].description)}</p>${privateInfo(game,hasWolfView(room))}
@@ -233,14 +244,30 @@ function lobby(){return problemPage(null);}
 function lobbyBackground(){return `<div class="seats">${Array.from({length:12},(_,i)=>`<div class="seat empty"><span class="seat-number">${i+1}</span><div class="avatar">＋</div><div class="seat-name muted">等待加入</div></div>`).join('')}</div><div class="lg-game-toolbar">${membershipMenu()}<span class="small muted">12 人标准局 · 默认上警 · 6 位随机房号</span><button class="link-button" data-page="rules">玩法说明</button></div><div class="controls">${state.room?'<button class="btn primary" data-page="room">回到我的房间</button>':''}${!state.room||state.room.isSpectator?'<button class="btn primary" data-do="match">开始匹配</button>':''}<button class="btn secondary" data-do="create">自选配置开房</button><button class="btn secondary" data-do="join-modal">输入房号加入</button><button class="btn secondary" data-do="demo">本地试玩</button></div><p class="small muted">匹配满 12 人自动开局，自建房由房主在全员准备后开始。</p><details class="lg-public-rooms"><summary>公开房间 · ${state.rooms.length} 个</summary><div class="lg-game-toolbar"><button class="link-button" data-do="refresh">刷新房间</button></div><div class="table-wrap"><table class="table"><thead><tr><th>房号</th><th>房间名</th><th>人数</th><th></th></tr></thead><tbody>${state.rooms.length?state.rooms.map(r=>`<tr><td>${escape(r.code)}</td><td>${escape(r.name)}</td><td>${r.playerCount} / ${r.capacity}</td><td><button class="btn primary small" data-join="${escape(r.code)}">加入</button></td></tr>`).join(''):'<tr><td colspan="4" class="empty-row">暂无等待中的公开房间</td></tr>'}</tbody></table></div></details><details class="lg-public-rooms"><summary>胜场榜</summary><div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>玩家</th><th>胜 / 局</th><th>胜率</th></tr></thead><tbody>${state.standings.length?state.standings.slice(0,20).map((p,i)=>`<tr><td>${i+1}</td><td>${escape(p.name)}</td><td>${p.wins} / ${p.games}</td><td>${(p.games?p.wins/p.games*100:0).toFixed(1)}%</td></tr>`).join(''):'<tr><td colspan="4" class="empty-row">完成第一局后生成战绩</td></tr>'}</tbody></table></div></details>`;}
 function roomView(){return problemPage(state.replay||state.room);}
 function availableTarget(g,id){
-  if(state.replay||!g?.actionable||(g.submitted&&!isVoting(g)&&!currentNightAction(g))||!g.action?.targets?.some(p=>p.id===id))return false;
+  if(state.replay||state.room?.isSpectator||!g?.actionable||(currentNightAction(g)&&g.privateInfo?.blockedReason)||(g.submitted&&!isVoting(g)&&!currentNightAction(g))||!g.action?.targets?.some(p=>p.id===id))return false;
   if(isVoting(g)){
     const p=g.players.find(p=>p.id===id);
     return Boolean(p&&p.id!==state.player?.id&&p.alive!==false&&!p.foolRevealed);
   }
   return true;
 }
-function selectTarget(id){const g=state.room?.game;if(!availableTarget(g,id))return false;syncActionKey(state.room);state.target=id;render();return true;}
+function selectTarget(id){
+  const g=state.room?.game;if(!availableTarget(g,id))return false;syncActionKey(state.room);
+  if(currentNightAction(g)?.type==='magician'){
+    if(state.target===id){state.target=state.secondTarget;state.secondTarget=null;}
+    else if(state.secondTarget===id)state.secondTarget=null;
+    else if(!state.target)state.target=id;
+    else if(!state.secondTarget)state.secondTarget=id;
+    else{toast('已选择两名玩家，请先取消一个目标');return false;}
+  }else state.target=id;
+  render();return true;
+}
+function validActionSelection(g){
+  if(!availableTarget(g,state.target))return false;
+  if(g.action.type==='magician')return state.secondTarget!==state.target&&availableTarget(g,state.secondTarget);
+  if(g.action.type==='miracleMerchant')return Object.hasOwn(giftLabels,state.actionChoice)&&g.action.choices?.includes(state.actionChoice);
+  return true;
+}
 function playerStatus(p,game,ready){
   if(!game)return ready?'<span class="badge good">已准备</span>':'未准备';
   const labels=[];
@@ -262,6 +289,16 @@ function hasWolfView(room){
   return !state.replay&&!room?.isSpectator&&g?.phase!=='finished'&&isWolfRole(g?.myRole)&&
     (Array.isArray(info?.wolfHistory)||Array.isArray(info?.wolfTeammates))&&
     g.players.some(p=>p.id===state.player?.id&&p.alive!==false);
+}
+function canReadWolfChannel(room){
+  if(!hasWolfView(room))return false;
+  const g=room.game;
+  return g.canReadWolfChat??(g.myRole!=='hiddenWolf');
+}
+function canReadWolfHistory(room){
+  if(!hasWolfView(room))return false;
+  const g=room.game;
+  return g.canReadWolfHistory??(g.myRole!=='hiddenWolf');
 }
 function runoffPlayerIds(game) {
   if (game?.runoff && ['discussion', 'vote'].includes(game.phase)) return game.voteTargets ?? [];
@@ -357,10 +394,11 @@ function nightActions(room){
   const g=room?.game;
   if(!room)return `<div class="action-panel"><p>加入房间后，可在这里进行夜间行动。</p><button class="btn primary" data-do="join-modal">输入房号加入</button></div>`;
   const night=NIGHT_PHASES.includes(g?.phase),finished=g?.phase==='finished',wolfView=hasWolfView(room);
-  const showWolfChat=wolfView||(finished&&!room.isSpectator);
+  const showWolfChat=canReadWolfChannel(room)||(finished&&!room.isSpectator);
   return `<div class="lg-night-actions"><div class="lg-game-toolbar"><strong>房间 #${escape(room.code)} · ${g?escape(g.phaseLabel):'等待开始'}</strong>${phaseClock(g)}</div>
+    ${personalRole(room)?privateInfo(g,wolfView):''}
     ${night&&!state.replay?actionPanel(g):`<div class="action-panel"><p>${finished?'对局已结束，夜间行动记录与队内发言已公开。':g?'当前为白天阶段，请返回题目背景操作。':'游戏开始后，夜间行动会显示在这里。'}</p></div>`}
-    ${showWolfChat?chatPanel(room,'wolf'):''}${wolfView&&(!night||g.privateInfo?.wolfHistory?.length)?wolfHistoryPanel(g):''}
+    ${showWolfChat?chatPanel(room,'wolf'):''}${canReadWolfHistory(room)&&(!night||g.privateInfo?.wolfHistory?.length)?wolfHistoryPanel(g):''}
     <div class="controls"><button class="btn secondary" data-problem-tab="description">返回题目背景</button>${night&&state.demo&&!state.replay?'<button class="btn secondary small" data-do="demo-next">跳到本阶段结算</button>':''}</div></div>`;
 }
 
@@ -434,7 +472,37 @@ async function copyCode(){
   catch{const editor=document.getElementById('code-editor');if(!editor)return;editor.focus();editor.select();let copied=false;try{copied=Boolean(document.execCommand?.('copy'));}catch{}if(copied){editor.setSelectionRange(state.codeSelection.start,state.codeSelection.end);toast('代码已复制');}else toast('代码已选中，请按 Ctrl+C 或 ⌘C 复制');}
 }
 
-function privateInfo(g,wolfView){const info=g.privateInfo||{};return `<div class="private-info">${info.results?.length?`<div class="alert info">查验结果：${info.results.map(r=>`${r.seat} 号 ${escape(r.name)} · ${r.team==='wolf'?'狼人':'好人'}`).join('；')}</div>`:''}${wolfView&&info.wolfTeammates?.length?`<p class="small muted">狼人同伴：${info.wolfTeammates.map(p=>`${p.seat} 号 ${escape(p.name)}`).join('、')}</p>`:''}${wolfView&&info.wolfVotes?.length?`<p class="small muted">队内选择：${info.wolfVotes.map(v=>`${g.players.find(p=>p.id===v.playerId)?.seat} 号 → ${v.targetId?(g.players.find(p=>p.id===v.targetId)?.seat+' 号'):'空刀'}`).join('；')}</p>`:''}${info.potions?`<p class="small muted">解药：${info.potions.save?'可用':'已用'} · 毒药：${info.potions.poison?'可用':'已用'}${info.nightVictim?` · 今夜被袭击：${info.nightVictim.seat} 号 ${escape(info.nightVictim.name)}`:info.nightVictim===null?' · 今夜无人被刀':''}</p>`:''}</div>`;}
+function personLabel(g,id){
+  const p=g.players.find(player=>player.id===id);
+  return p?`${escape(p.seat)} 号 ${escape(p.name)}`:'未选择';
+}
+function resultTeamLabel(team){return team==='wolf'?'狼人':team==='good'?'好人':'暂无结果';}
+function giftPanel(g){
+  const gift=g.privateInfo?.gift;
+  if(!gift||!Object.hasOwn(giftLabels,gift.kind))return '';
+  return `<section class="lg-gift-card" aria-label="幸运儿技能"><strong>幸运儿技能 · ${giftLabels[gift.kind]}</strong>
+    <span class="badge ${gift.used?'villager':'good'}">${gift.used?'已使用':'可用一次'}</span>
+    <p class="small">${giftDescriptions[gift.kind]}${gift.used?'本局已使用。':'在幸运儿技能阶段单独行动，也可留待之后使用。原身份与本职技能不变。'}</p></section>`;
+}
+function privateInfo(g,wolfView){
+  const info=g.privateInfo||{},role=info.roleState||{};
+  const reminders=[];
+  if(role.previousTargetId)reminders.push(`上一夜目标：${personLabel(g,role.previousTargetId)}`);
+  if(role.usedTargetIds?.length)reminders.push(`本局已交换：${role.usedTargetIds.map(id=>personLabel(g,id)).join('、')}`);
+  if(g.myRole==='miracleMerchant')reminders.push(`赠送机会：${role.used?'已使用':'尚未使用'}`);
+  if(role.availableFromRound>g.round)reminders.push(`第 ${escape(role.availableFromRound)} 夜起可以发动技能`);
+  if(g.myRole==='hiddenWolf')reminders.push(role.inheritedKnife?'已接刀，可以参与狼人袭击。':'尚未接刀；认识同伴，但不能读取狼队频道和刀口。');
+  if(role.delayedDeath)reminders.push('血月延命已触发，将在下一天结算死亡。');
+  return `<div class="private-info">
+    ${info.results?.length?`<div class="alert info">查验结果：${info.results.map(r=>`${escape(r.seat)} 号 ${escape(r.name)} · ${resultTeamLabel(r.team)}`).join('；')}</div>`:''}
+    ${info.graveResults?.length?`<div class="alert info">守墓结果：${info.graveResults.map(r=>`第 ${escape(r.round)} 天 · ${escape(r.seat)} 号 ${escape(r.name)} · ${resultTeamLabel(r.team)}`).join('；')}</div>`:g.myRole==='gravekeeper'?'<p class="small muted">暂无已放逐玩家的守墓结果。</p>':''}
+    ${wolfView&&info.wolfTeammates?.length?`<p class="small muted">狼人同伴：${info.wolfTeammates.map(p=>`${escape(p.seat)} 号 ${escape(p.name)}`).join('、')}</p>`:''}
+    ${wolfView&&(g.canReadWolfHistory??g.myRole!=='hiddenWolf')&&info.wolfVotes?.length?`<p class="small muted">队内选择：${info.wolfVotes.map(v=>`${personLabel(g,v.playerId)} → ${v.targetId?personLabel(g,v.targetId):'空刀'}`).join('；')}</p>`:''}
+    ${info.potions?`<p class="small muted">解药：${info.potions.save?'可用':'已用'} · 毒药：${info.potions.poison?'可用':'已用'}${!info.blockedReason?(info.nightVictim?` · 今夜被袭击：${escape(info.nightVictim.seat)} 号 ${escape(info.nightVictim.name)}`:info.nightVictim===null?' · 今夜无人被刀':''):''}</p>`:''}
+    ${reminders.map(text=>`<p class="small muted">${text}</p>`).join('')}
+    ${info.skillMessages?.length?`<ul class="lg-skill-messages">${info.skillMessages.map(m=>`<li>第 ${escape(m.round)} 夜 · ${escape(m.text)}</li>`).join('')}</ul>`:''}
+    ${giftPanel(g)}</div>`;
+}
 function sheriffPanel(g){
   if(!g.config.sheriff)return '';
   const holder=g.players.find(p=>p.id===g.sheriffId),candidates=g.sheriffCandidates||[];
@@ -444,17 +512,23 @@ function sheriffPanel(g){
   return `<div class="sheriff-panel"><strong>${title}</strong><p class="small">${help}${candidates.length&&election?`<br>候选人：${candidates.map(p=>`${p.seat} 号 ${escape(p.name)}`).join('、')}`:''}</p></div>`;
 }
 function confirmedNightChoice(g){
-  const selected=currentNightAction(g)?.selected;
-  if(!selected)return '<p>先选择目标，再确认行动。截止前可以修改。</p>';
-  const person=g.players.find(p=>p.id===selected.targetId);
-  const target=person?`${person.seat} 号 ${escape(person.name)}`:'';
-  const verb={wolf:'袭击',guard:'守护',seer:'查验'}[g.action.type];
-  const choice=selected.choice==='save'?'使用解药':selected.choice==='poison'?'使用毒药':null;
-  const description=target?(choice?`对 ${target} ${choice}`:`${verb} ${target}`):'放弃行动';
+  const action=currentNightAction(g),selected=action?.selected;
+  if(!selected)return '<p>先完成选择，再确认行动。截止前可以修改。</p>';
+  let description='放弃行动';
+  if(selected.targetId){
+    const target=personLabel(g,selected.targetId);
+    if(action.type==='magician')description=`交换 ${target} 与 ${personLabel(g,selected.secondTargetId)}`;
+    else if(action.type==='miracleMerchant')description=`向 ${target} 赠送${giftLabels[selected.choice]||'技能'}`;
+    else if(action.type==='luckySkill')description=`对 ${target} 使用幸运儿${giftLabels[action.skill]||'技能'}`;
+    else if(action.type==='witch')description=`对 ${target} ${selected.choice==='save'?'使用解药':'使用毒药'}`;
+    else description=`${{wolf:'袭击',guard:'守护',seer:'查验',dreamer:'摄梦',demonHunter:'狩猎',nightmare:'恐惧',wolfBeauty:'魅惑'}[action.type]||'选择'} ${target}`;
+  }
   return `<p>已确认：${description}。截止前可以修改。</p>`;
 }
 function actionPanel(g){
+  if(state.replay||state.room?.isSpectator)return '<div class="action-panel"><p>当前仅可查看公开进度。</p></div>';
   const speech=['discussion','lastwords','sheriff_speech'].includes(g.phase);
+  if(NIGHT_PHASES.includes(g.phase)&&g.privateInfo?.blockedReason)return `<div class="action-panel"><strong>今夜技能受限</strong><p>${escape(g.privateInfo.blockedReason)}</p></div>`;
   if(!g.actionable)return `<div class="action-panel"><p>${g.submitted?(NIGHT_PHASES.includes(g.phase)?'已提交，等待本阶段倒计时结束。':'已提交，等待其他玩家完成行动。'):speech?'请等待轮到你发言。可以先在右侧输入草稿。':g.phase==='sheriff_vote'?'等待警下玩家投票。报名上警者即使退水也不能投票。':g.phase==='sheriff_transfer'?'等待原警长移交或撕毁警徽。':g.phase==='sheriff_direction'?'等待警长选择发言方向。':'等待本阶段结束，请留意倒计时。'}</p></div>`;
   if(speech)return `<div class="action-panel"><strong>轮到你${g.phase==='lastwords'?'发表遗言':g.phase==='sheriff_speech'?'竞选发言':'发言'}了</strong><p>展开「相关讨论」输入内容，发言完成后点击「结束发言」。</p></div>`;
   if(g.phase==='sheriff_signup')return `<div class="action-panel"><strong>是否上警竞选警长？</strong><p>上警后将依次发表竞选发言。不上警可为候选人投票；报名超时视为不上警。</p><div class="controls"><button class="btn primary" data-action="join">我要上警</button><button class="btn secondary" data-action="skip">不上警</button></div></div>`;
@@ -465,23 +539,31 @@ function actionPanel(g){
     const summary=g.submitted?(voted?`当前投给 ${voted.seat} 号 ${escape(voted.name)}。`:'当前已弃权。'):'你尚未投票。';
     return `<div class="action-panel"><strong>${escape(g.phaseLabel)}</strong><p>${summary} 点击头像即可投票或换票，截止前也可以改为弃权。</p><button class="btn secondary" data-action="abstain" aria-pressed="${Boolean(g.submitted&&!g.myVoteTargetId)}">弃权</button></div>`;
   }
-  const night=currentNightAction(g),witch=night?.type==='witch',victim=g.privateInfo?.nightVictim;
-  const choices=action?.choices||[];
+  const night=currentNightAction(g),witch=night?.type==='witch',magician=night?.type==='magician',merchant=night?.type==='miracleMerchant',lucky=night?.type==='luckySkill',victim=g.privateInfo?.nightVictim;
+  const choices=action?.choices||[],canSkip=action?.canSkip??!action?.required;
   const hasAntidote=witch&&choices.includes('save')&&victim;
   const canPoison=witch&&choices.includes('poison');
   const visibleTargets=witch&&!canPoison?targets.filter(p=>hasAntidote&&p.id===victim.id):targets;
-  const buttons=visibleTargets.map(p=>`<button type="button" class="target ${state.target===p.id?'selected':''}" data-target="${escape(p.id)}" aria-pressed="${state.target===p.id}">${p.seat} 号 ${escape(p.name)}</button>`).join('');
-  const header=transfer?'移交或撕毁警徽':night&&g.nightStages?.length>1?nightLabels[night.type]+' · 选择目标':'选择目标';
+  const buttons=visibleTargets.map(p=>{
+    const selected=state.target===p.id||(magician&&state.secondTarget===p.id);
+    return `<button type="button" class="target ${selected?'selected':''}" data-target="${escape(p.id)}" aria-pressed="${selected}">${escape(p.seat)} 号 ${escape(p.name)}</button>`;
+  }).join('');
+  const header=transfer?'移交或撕毁警徽':night?nightLabels[night.type]+(lucky?' · '+(giftLabels[action.skill]||'技能'):'')+' · 选择目标':'选择目标';
   return `<div class="action-panel"><strong>${night?header:`${escape(g.phaseLabel)} · ${header}`}</strong>
     ${night?confirmedNightChoice(g):''}
     ${transfer?'<p>选择一位存活玩家接任警长，或撕毁警徽。</p>':''}
-    ${witch&&victim!==undefined?`<p>${victim?`今夜被刀：${victim.seat} 号 ${escape(victim.name)}`:'今夜无人被刀'}</p>`:''}
-    ${buttons?`<div class="targets">${buttons}</div>`:''}
+    ${magician?`<p>选择两名不同玩家交换技能目标，点击已选玩家可以取消。每个座位整局只能参与一次交换，所有魔术师共享已交换名单。</p><p class="lg-target-summary" aria-live="polite">已选择 ${Number(Boolean(state.target))+Number(Boolean(state.secondTarget))} / 2 人：${personLabel(g,state.target)} ↔ ${personLabel(g,state.secondTarget)}</p>`:''}
+    ${merchant?'<p>先选择幸运儿，再选择赠送的技能。整局只能赠送一次；放弃不会消耗机会。</p>':''}
+    ${lucky?`<p>${giftDescriptions[action.skill]||'选择目标，使用这次赠技。'}确认后在本夜结算时消耗，放弃可留待之后使用。</p>`:''}
+    ${action?.required&&targets.length?'<p class="small muted">本技能必须选择目标；超时会自动选择合法目标。</p>':''}
+    ${witch&&victim!==undefined?`<p>${victim?`今夜被刀：${escape(victim.seat)} 号 ${escape(victim.name)}`:'今夜无人被刀'}</p>`:''}
+    ${buttons?`<div class="targets"${magician?' role="group" aria-label="选择两名交换目标"':''}>${buttons}</div>`:''}
+    ${merchant?`<fieldset class="lg-ability-choices"><legend>赠送技能</legend><div class="targets">${choices.filter(choice=>Object.hasOwn(giftLabels,choice)).map(choice=>`<button type="button" class="target ${state.actionChoice===choice?'selected':''}" data-action-choice="${choice}" aria-pressed="${state.actionChoice===choice}">${giftLabels[choice]}</button>`).join('')}</div></fieldset>`:''}
     <div class="controls">${witch?
-      `${hasAntidote?`<button class="btn primary" data-action="save" ${state.target!==victim.id?'disabled':''}>对 ${victim.seat} 号 ${escape(victim.name)} 使用解药</button>`:''}
+      `${hasAntidote?`<button class="btn primary" data-action="save" ${state.target!==victim.id?'disabled':''}>对 ${escape(victim.seat)} 号 ${escape(victim.name)} 使用解药</button>`:''}
        ${canPoison?`<button class="btn danger" data-action="poison" ${!availableTarget(g,state.target)?'disabled':''}>对所选玩家用毒</button>`:''}`:
-      `<button class="btn primary" data-action="confirm" ${!availableTarget(g,state.target)?'disabled':''}>${transfer?'移交给所选玩家':'确认选择'}</button>`}
-      <button class="btn secondary" data-action="skip">${transfer?'撕毁警徽':'放弃行动'}</button></div></div>`;
+      `<button class="btn primary" data-action="confirm" ${!validActionSelection(g)?'disabled':''}>${transfer?'移交给所选玩家':magician?'确认交换':merchant?'确认赠送':lucky?'确认使用赠技':'确认选择'}</button>`}
+      ${canSkip?`<button class="btn secondary" data-action="skip">${transfer?'撕毁警徽':merchant?'暂不赠送':lucky?'保留技能':'放弃行动'}</button>`:''}</div></div>`;
 }
 function skillModal(type){
   const g=state.room?.game;
@@ -491,9 +573,9 @@ function skillModal(type){
 }
 function renderSkillModal(){
   const skill=state.skill,g=state.room?.game;if(!skill||!g)return;
-  const duel=skill.type==='duel',white=g.myRole==='whiteWolfKing',targets=duel?g.duelTargets||[]:white?g.explodeTargets||[]:[];
-  const title=duel?'确认骑士决斗':white?'白狼王自爆带人':'确认狼人自爆';
-  const description=duel?'技能整局只能使用一次。目标是狼人：目标出局，直接进入黑夜。目标是好人：目标存活，你出局并继续白天。':white?'自爆会公开你的身份，你立即出局并结束白天。可以带走一名玩家，也可以只自爆。':'自爆会公开你的狼人身份，你将立即出局并结束当天发言与投票。狼王自爆不能再开枪。';
+  const duel=skill.type==='duel',white=g.myRole==='whiteWolfKing',bloodMoon=g.myRole==='bloodMoonApostle',targets=duel?g.duelTargets||[]:white?g.explodeTargets||[]:[];
+  const title=duel?'确认骑士决斗':white?'白狼王自爆带人':bloodMoon?'确认血月使徒自爆':'确认狼人自爆';
+  const description=duel?'技能整局只能使用一次。目标是狼人：目标出局，直接进入黑夜。目标是好人：目标存活，你出局并继续白天。':white?'自爆会公开你的身份，你立即出局并结束白天。可以带走一名玩家，也可以只自爆。':bloodMoon?'自爆会公开你的血月使徒身份，你立即出局并结束当天。若游戏继续，好人阵营下一夜的技能被封印。':'自爆会公开你的狼人身份，你将立即出局并结束当天发言与投票。狼王自爆不能再开枪。';
   modal(title,`<p>${description}</p>${targets.length?`<div class="targets">${targets.map(p=>`<button type="button" class="target ${skill.targetId===p.id?'selected':''}" data-skill-target="${escape(p.id)}">${p.seat} 号 ${escape(p.name)}</button>`).join('')}</div>`:''}${white&&!duel?`<button type="button" class="target ${skill.targetId===null?'selected':''}" data-skill-choice="none">仅自爆，不带人</button>`:''}<div class="controls"><button class="btn danger" data-do="confirm-skill" ${skill.targetId===undefined?'disabled':''}>${duel?'确认决斗':'确认自爆'}</button><button class="btn secondary" data-do="close-modal">取消</button></div>`);
 }
 async function confirmSkill(){
@@ -507,7 +589,7 @@ async function confirmSkill(){
 function canSendChat(room,channel){
   if(!room||state.replay)return false;
   const game=room.game;
-  if(channel==='wolf')return NIGHT_PHASES.includes(game?.phase)&&hasWolfView(room)&&Boolean(game.canWolfChat);
+  if(channel==='wolf')return NIGHT_PHASES.includes(game?.phase)&&canReadWolfChannel(room)&&Boolean(game.canWolfChat);
   return channel==='public'&&Boolean(game?.canSpeak||(!room.isSpectator&&(!game||game.phase==='finished')));
 }
 function chatPanel(room,channel){
@@ -847,7 +929,7 @@ async function mutation(path,data={}){
 function settingsModal(){modal('联机设置',`<p class="muted">填写游戏服务器的完整地址。所有玩家使用同一服务器，即可共享匹配队列与房间。</p><form id="settings-form"><label class="field"><span>服务器地址</span><input id="api-base" class="input" type="url" value="${escape(state.apiBase)}" placeholder="https://your-server.example.com"><small class="muted">留空使用网站的默认服务器。</small></label><p class="form-error" id="settings-error"></p><button class="btn primary" type="submit">保存并连接</button></form>`);}
 function profileModal(){modal('设置玩家昵称',`<form id="profile-form"><label class="field"><span>昵称（1–16 字）</span><input class="input" id="player-name" value="${escape(state.name)}" maxlength="16" required></label><p class="small muted">同一浏览器标签页会保留你的座位；游戏进行中不能修改昵称。</p><p class="form-error" id="profile-error"></p><button class="btn primary" type="submit">保存昵称</button></form>`);}
 function joinModal(code=state.pendingInvite||''){modal(code?'加入好友房间':'输入房号加入',`<form id="join-form"><label class="field"><span>6 位随机房号</span><input class="input room-code-input" id="join-code" name="code" value="${escape(code)}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="请输入 6 位数字" required></label><p class="small muted">你将以「${escape(state.name)}」加入。可在页面右上角修改昵称。</p><p class="form-error" id="join-error"></p><button class="btn primary full" type="submit">加入房间</button></form>`);}
-function createModal(){state.config=copy(STANDARD_CONFIG);modal('自选配置开房',`<form id="create-form"><label class="field"><span>房间名称</span><input id="room-name" class="input" value="${escape(state.name)}的房间" maxlength="30" required></label><div class="config-total"><strong>角色配置 · 共 <span id="total-count">12</span> 人</strong><button type="button" class="link-button" data-do="reset-config">恢复标准局</button></div><div class="role-counters">${roleKeys.map(r=>`<div class="counter-item"><span title="${escape(ROLE_INFO[r].description)}">${badge(r)}</span><button type="button" data-count="${r}" data-delta="-1" aria-label="减少${ROLE_INFO[r].name}">−</button><output id="count-${r}">${state.config.roles[r]??0}</output><button type="button" data-count="${r}" data-delta="1" aria-label="增加${ROLE_INFO[r].name}">＋</button></div>`).join('')}</div><details class="role-help"><summary>查看角色技能</summary><dl>${roleKeys.map(r=>`<dt>${badge(r)}</dt><dd>${escape(ROLE_INFO[r].description)}</dd>`).join('')}</dl></details><label class="check-row"><input type="checkbox" id="shuffle-seats"><span>开局随机重排座位</span></label><label class="check-row sheriff-option"><input type="checkbox" id="sheriff-enabled"${state.config.sheriff?' checked':''}><span><strong>开启上警</strong><small>首日竞选警长，可选择发言方向并最后发言、放逐票计 1.5 票，可移交警徽。</small></span></label><div class="form-row"><label class="field"><span>房间类型</span><select id="visibility" class="input"><option value="private">私密房间 · 凭房号加入</option><option value="public">公开房间 · 展示在大厅</option></select></label><label class="field"><span>胜利条件</span><select id="victory" class="input"><option value="side">屠边（标准）</option><option value="all">屠城</option></select></label></div><div class="form-row"><label class="field"><span>狼队行动时间</span><select id="night-seconds" class="input"><option value="60">60 秒</option><option value="75" selected>75 秒</option><option value="90">90 秒</option></select></label><label class="field"><span>其它行动时间</span><select id="other-night-seconds" class="input"><option value="30" selected>30 秒</option><option value="40">40 秒</option><option value="50">50 秒</option></select></label></div><div class="form-row"><label class="field"><span>女巫自救</span><select id="witch-self-save" class="input">${Object.entries(selfSaveLabels).map(([value,label])=>`<option value="${value}" ${value==='first'?'selected':''}>${label}</option>`).join('')}</select></label><label class="field"><span>每人发言时限</span><select id="day-seconds" class="input"><option value="60">60 秒</option><option value="90" selected>90 秒</option><option value="120">120 秒</option></select></label></div><p class="small muted">6–18 人，狼王、白狼王及好人神职均可重复选择。狼阵营至少 1 人且少于半数；屠边局至少各有 1 名村民和神职，屠城局可以没有村民。创建后自动生成不重复的 6 位房号。</p><p class="form-error" id="create-error"></p><button class="btn primary full" type="submit">创建房间</button></form>`);}
+function createModal(){state.config=copy(STANDARD_CONFIG);modal('自选配置开房',`<form id="create-form"><label class="field"><span>房间名称</span><input id="room-name" class="input" value="${escape(state.name)}的房间" maxlength="30" required></label><div class="config-total"><strong>角色配置 · 共 <span id="total-count">12</span> 人</strong><button type="button" class="link-button" data-do="reset-config">恢复标准局</button></div><div class="role-counters">${roleKeys.map(r=>`<div class="counter-item"><span title="${escape(ROLE_INFO[r].description)}">${badge(r)}</span><button type="button" data-count="${r}" data-delta="-1" aria-label="减少${ROLE_INFO[r].name}">−</button><output id="count-${r}">${state.config.roles[r]??0}</output><button type="button" data-count="${r}" data-delta="1" aria-label="增加${ROLE_INFO[r].name}">＋</button></div>`).join('')}</div><details class="role-help"><summary>查看角色技能</summary><dl>${roleKeys.map(r=>`<dt>${badge(r)}</dt><dd>${escape(ROLE_INFO[r].description)}</dd>`).join('')}</dl></details><label class="check-row"><input type="checkbox" id="shuffle-seats"><span>开局随机重排座位</span></label><label class="check-row sheriff-option"><input type="checkbox" id="sheriff-enabled"${state.config.sheriff?' checked':''}><span><strong>开启上警</strong><small>首日竞选警长，可选择发言方向并最后发言、放逐票计 1.5 票，可移交警徽。</small></span></label><div class="form-row"><label class="field"><span>房间类型</span><select id="visibility" class="input"><option value="private">私密房间 · 凭房号加入</option><option value="public">公开房间 · 展示在大厅</option></select></label><label class="field"><span>胜利条件</span><select id="victory" class="input"><option value="side">屠边（标准）</option><option value="all">屠城</option></select></label></div><div class="form-row"><label class="field"><span>狼队行动时间</span><select id="night-seconds" class="input"><option value="60">60 秒</option><option value="75" selected>75 秒</option><option value="90">90 秒</option></select></label><label class="field"><span>其它行动时间</span><select id="other-night-seconds" class="input"><option value="30" selected>30 秒</option><option value="40">40 秒</option><option value="50">50 秒</option></select></label></div><div class="form-row"><label class="field"><span>女巫自救</span><select id="witch-self-save" class="input">${Object.entries(selfSaveLabels).map(([value,label])=>`<option value="${value}" ${value==='first'?'selected':''}>${label}</option>`).join('')}</select></label><label class="field"><span>每人发言时限</span><select id="day-seconds" class="input"><option value="60">60 秒</option><option value="90" selected>90 秒</option><option value="120">120 秒</option></select></label></div><p class="small muted">6–18 人，所有角色均可重复选择，各自独立使用技能。狼阵营至少 1 人且少于半数；屠边局至少各有 1 名村民和神职，屠城局可以没有村民。创建后自动生成不重复的 6 位房号。</p><p class="form-error" id="create-error"></p><button class="btn primary full" type="submit">创建房间</button></form>`);}
 function updateCounts(){roleKeys.forEach(r=>{const el=$('#count-'+r);if(el)el.textContent=state.config.roles[r]??0;});if($('#total-count'))$('#total-count').textContent=size(state.config);}
 
 function startDemo(){
@@ -874,16 +956,34 @@ function demoTick(){
       const v=viewGame(g,p.id);if(!v.actionable||v.submitted)continue;
       try{if(v.action?.type==='pass'){
         state.room.messages.push({name:p.name,seat:p.seat,at:demoNow(),channel:'public',text:v.phase==='lastwords'?'我的遗言结束。请继续推理。':'这是随机行动的试玩电脑。我发言结束。'});act(g,p.id,{type:'pass'},demoNow());break;
-      }else if(v.action.type==='sheriff_signup'){
-        act(g,p.id,{type:'sheriff_signup',choice:Math.random()<0.25?'join':'skip'},demoNow());
-      }else{const target=v.action?.targets?.length?v.action.targets[Math.floor(Math.random()*v.action.targets.length)].id:null;const type=v.action.type;act(g,p.id,{type,targetId:type==='witch'?null:target,choice:type==='sheriff_direction'?'right':type==='witch'?'skip':undefined},demoNow());}}
+      }else act(g,p.id,demoAction(v),demoNow());}
       catch(e){console.warn('Demo action:',e.message);}
     }
 
   }
   if(JSON.stringify(g)!==before)syncDemo();
 }
-async function submitAction(payload){if(state.demo){if(payload.turnDeadline!=null)payload.turnDeadline+=demoTimeOffset;act(state.demoGame,'local-player',payload,demoNow());if(!Object.hasOwn(nightLabels,payload.type))state.target=null;syncDemo();}else{await mutation('/api/action',payload);if(!Object.hasOwn(nightLabels,payload.type))state.target=null;}}
+function demoAction(view){
+  const action=view.action,type=action.type,targets=action.targets||[];
+  const pick=items=>items.length?items[Math.floor(Math.random()*items.length)]:null;
+  let targetId=pick(targets)?.id??null;
+  const payload={type,targetId};
+  if(type==='sheriff_signup')payload.choice=Math.random()<0.25?'join':'skip';
+  if(type==='sheriff_direction')payload.choice='right';
+  if(type==='witch'){payload.targetId=null;payload.choice='skip';}
+  if(type==='magician'){
+    const second=pick(targets.filter(p=>p.id!==targetId));
+    if(!second)payload.targetId=null;
+    payload.secondTargetId=second?.id??null;
+  }
+  if(type==='miracleMerchant'){
+    payload.choice=targetId?pick((action.choices||[]).filter(choice=>Object.hasOwn(giftLabels,choice))):null;
+    if(!payload.choice){payload.targetId=null;payload.choice='skip';}
+  }
+  if(currentNightAction(view)){payload.round=view.round;payload.turnDeadline=action.deadline??view.deadline;}
+  return payload;
+}
+async function submitAction(payload){if(state.demo){if(payload.turnDeadline!=null)payload.turnDeadline+=demoTimeOffset;act(state.demoGame,'local-player',payload,demoNow());if(!Object.hasOwn(nightLabels,payload.type)){state.target=null;state.secondTarget=null;state.actionChoice=null;}syncDemo();}else{await mutation('/api/action',payload);if(!Object.hasOwn(nightLabels,payload.type)){state.target=null;state.secondTarget=null;state.actionChoice=null;}}}
 function clearInvite(){state.pendingInvite=null;const url=new URL(location.href);if(url.searchParams.has('room')){url.searchParams.delete('room');history.replaceState(null,'',url);}}
 function invitationUrl(code){const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('room',code);return url.href;}
 async function joinRoom(code){if(!/^[0-9]{6}$/.test(code))throw new Error('请输入 6 位数字房号');await mutation('/api/join',{code});clearInvite();closeModal();state.page='room';state.replay=null;render();}
@@ -948,6 +1048,13 @@ document.addEventListener('click',async event=>{
   }
   if(state.busy)return;
   if(b.dataset.target){selectTarget(b.dataset.target);return;}
+  if(b.dataset.actionChoice){
+    const g=state.room?.game;
+    if(!state.replay&&!state.room?.isSpectator&&g?.actionable&&!g.privateInfo?.blockedReason&&currentNightAction(g)?.type==='miracleMerchant'&&g.action.choices?.includes(b.dataset.actionChoice)&&Object.hasOwn(giftLabels,b.dataset.actionChoice)){
+      syncActionKey(state.room);state.actionChoice=b.dataset.actionChoice;render();
+    }
+    return;
+  }
   if(b.dataset.skillTarget||b.dataset.skillChoice){if(state.skill){state.skill.targetId=b.dataset.skillTarget||null;renderSkillModal();}return;}
   state.busy=true;b.dataset.pending='';b.disabled=true;
   try{
@@ -960,11 +1067,14 @@ document.addEventListener('click',async event=>{
     else if(b.dataset.action){
       const a=b.dataset.action,g=state.room?.game,type=g?.action?.type;
       const night=currentNightAction(g);
-      if(state.replay||!g?.actionable||(g.submitted&&!night)||isVoting(g)||!type)throw new Error('当前不能进行此行动');
-      if(['confirm','poison','save'].includes(a)&&!availableTarget(g,state.target))throw new Error('请选择有效目标');
+      if(state.replay||state.room?.isSpectator||!g?.actionable||(night&&g.privateInfo?.blockedReason)||(g.submitted&&!night)||isVoting(g)||!type)throw new Error('当前不能进行此行动');
+      if(a==='confirm'&&!validActionSelection(g))throw new Error(type==='magician'?'请选择两名不同的有效目标':type==='miracleMerchant'?'请选择幸运儿和赠送的技能':'请选择有效目标');
+      if(['poison','save'].includes(a)&&(!availableTarget(g,state.target)||type!=='witch'||!g.action.choices?.includes(a)))throw new Error('当前不能使用该药剂');
       if(a==='save'&&(state.target!==g.privateInfo?.nightVictim?.id||!g.action.choices?.includes('save')))throw new Error('当前不能使用解药');
+      if(a==='skip'&&!(g.action.canSkip??!g.action.required))throw new Error('本技能必须选择有效目标');
       const targetId=['confirm','save','poison'].includes(a)?state.target:null;
-      await submitAction({type,targetId,choice:['witch','sheriff_signup','sheriff_direction'].includes(type)?a:undefined,
+      await submitAction({type,targetId,choice:type==='miracleMerchant'?(a==='confirm'?state.actionChoice:'skip'):['witch','sheriff_signup','sheriff_direction'].includes(type)?a:undefined,
+        ...(type==='magician'?{secondTargetId:a==='confirm'?state.secondTarget:null}:{}),
         ...(night?{round:g.round,turnDeadline:night.deadline??g.deadline}:{})});
     }
     else switch(b.dataset.do){
