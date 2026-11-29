@@ -199,3 +199,136 @@ test('disconnected waiting players are removed and empty rooms close', async t =
   assert.equal(app.state.rooms.has(data.room.code), false);
   assert.equal((await request('/api/room', { token: user.token })).data.room, null);
 });
+
+async function kickLobby(c, count = 3) {
+  const people = [];
+  for (let i = 0; i < count; i++) people.push(await c.session('踢人测试' + (i + 1)));
+  const created = await c.request('/api/rooms', { token: people[0].token, body: { name: '踢人测试房间', config } });
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  const code = created.data.room.code;
+  for (const person of people.slice(1)) {
+    const joined = await c.request('/api/join', { token: person.token, body: { code } });
+    assert.equal(joined.status, 200, JSON.stringify(joined.data));
+  }
+  return { people, code };
+}
+
+test('waiting host can remove a player, stale requests lose access, and the same identity may rejoin', async t => {
+  const c = await setup(t);
+  const { people: [host, guest], code } = await kickLobby(c, 2);
+  const before = (await c.request('/api/room?code=' + code, { token: host.token })).data.room;
+  const oldSeat = before.players.find(p => p.id === guest.player.id).seat;
+  assert.equal((await c.request('/api/ready?code=' + code, { token: guest.token, body: { ready: true } })).status, 200);
+  const removed = await c.request('/api/kick?code=' + code, { token: host.token, body: { targetId: guest.player.id } });
+  assert.equal(removed.status, 200, JSON.stringify(removed.data));
+  assert.equal(removed.data.room.canKick, true);
+  assert.equal(removed.data.room.hostId, host.player.id);
+  assert.deepEqual(removed.data.room.players.map(p => p.id), [host.player.id]);
+  const lobby = await c.request('/api/room', { token: guest.token });
+  assert.equal(lobby.status, 200);
+  assert.equal(lobby.data.room, null);
+  assert.deepEqual(lobby.data.memberships, []);
+  const stale = await c.request('/api/room?code=' + code, { token: guest.token });
+  assert.equal(stale.status, 403);
+  assert.equal(stale.data.error, '你已被房主移出这个房间');
+  for (const [route, body] of [['/api/ready', { ready: true }], ['/api/seat', { seat: oldSeat }], ['/api/chat', { text: '被移出后不应发送成功' }]]) {
+    const rejected = await c.request(route + '?code=' + code, { token: guest.token, body });
+    assert.equal(rejected.status, 403, route + ': ' + JSON.stringify(rejected.data));
+  }
+  const restored = await c.request('/api/session', { token: guest.token, body: {} });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.data.token, guest.token);
+  assert.equal(restored.data.player.id, guest.player.id);
+  const joined = await c.request('/api/join', { token: guest.token, body: { code } });
+  assert.equal(joined.status, 200, JSON.stringify(joined.data));
+  const seat = joined.data.room.players.find(p => p.id === guest.player.id);
+  assert.equal(seat.seat, oldSeat);
+  assert.equal(seat.ready, false);
+  assert.equal(joined.data.room.isSpectator, false);
+});
+
+test('kick authorization rejects non-hosts, self removal, and invalid targets without changing members', async t => {
+  const c = await setup(t);
+  const { people: [host, guest, target], code } = await kickLobby(c);
+  const observer = await c.session('观战测试'), outsider = await c.session('房外测试');
+  assert.equal((await c.request('/api/join', { token: observer.token, body: { code } })).status, 200);
+  assert.equal((await c.request('/api/seat?code=' + code, { token: observer.token, body: { seat: null } })).status, 200);
+  const before = (await c.request('/api/room?code=' + code, { token: host.token })).data.room;
+  assert.equal(before.canKick, true);
+  assert.deepEqual(before.spectators, [{ id: observer.player.id, name: observer.player.name }]);
+  for (const person of before.spectators) assert.deepEqual(Object.keys(person).sort(), ['id', 'name']);
+  for (const caller of [guest, observer]) {
+    const view = (await c.request('/api/room?code=' + code, { token: caller.token })).data.room;
+    assert.equal(view.canKick, false);
+    assert.deepEqual(view.spectators, []);
+  }
+  for (const person of [host, guest, target, observer]) assert.equal(JSON.stringify(before).includes(person.token), false);
+  assert.equal((await c.request('/api/kick?code=' + code, { body: { targetId: target.player.id } })).status, 401);
+  assert.equal((await c.request('/api/kick', { token: outsider.token, body: { targetId: target.player.id } })).status, 404);
+  for (const caller of [guest, observer, outsider]) {
+    const rejected = await c.request('/api/kick?code=' + code, { token: caller.token, body: { targetId: target.player.id, hostId: host.player.id } });
+    assert.equal(rejected.status, 403, JSON.stringify(rejected.data));
+  }
+  assert.equal((await c.request('/api/kick?code=' + code, { token: host.token, body: { targetId: host.player.id } })).status, 400);
+  for (const body of [{}, { targetId: null }, { targetId: '' }, { targetId: 123 }, { targetId: [] }]) {
+    assert.equal((await c.request('/api/kick?code=' + code, { token: host.token, body })).status, 400);
+  }
+  assert.equal((await c.request('/api/kick?code=' + code, { token: host.token, body: { targetId: outsider.player.id } })).status, 404);
+  const after = (await c.request('/api/room?code=' + code, { token: host.token })).data.room;
+  const seats = room => room.players.map(({ id, seat, ready }) => ({ id, seat, ready }));
+  assert.deepEqual(seats(after), seats(before));
+  assert.deepEqual(after.spectators, before.spectators);
+  assert.equal(after.hostId, host.player.id);
+});
+
+test('removing an observer preserves their other room and selected session', async t => {
+  const c = await setup(t);
+  const { people: [host, observer], code } = await kickLobby(c, 2);
+  assert.equal((await c.request('/api/seat?code=' + code, { token: observer.token, body: { seat: null } })).status, 200);
+  const second = await c.request('/api/rooms', { token: observer.token, body: { name: '另一个房间', config } });
+  assert.equal(second.status, 200, JSON.stringify(second.data));
+  const otherCode = second.data.room.code, otherGuest = await c.session('另房玩家');
+  assert.equal((await c.request('/api/join', { token: otherGuest.token, body: { code: otherCode } })).status, 200);
+  const before = (await c.request('/api/room?code=' + code, { token: host.token })).data.room;
+  assert.ok(before.spectators.some(p => p.id === observer.player.id));
+  assert.equal((await c.request('/api/kick?code=' + code, { token: host.token, body: { targetId: otherGuest.player.id } })).status, 404);
+  assert.equal((await c.request('/api/kick?code=' + otherCode, { token: host.token, body: { targetId: otherGuest.player.id } })).status, 403);
+  const removed = await c.request('/api/kick?code=' + code, { token: host.token, body: { targetId: observer.player.id } });
+  assert.equal(removed.status, 200, JSON.stringify(removed.data));
+  assert.equal(removed.data.room.spectators.some(p => p.id === observer.player.id), false);
+  assert.deepEqual(removed.data.room.players.map(p => p.id), [host.player.id]);
+  assert.equal((await c.request('/api/room?code=' + code, { token: observer.token })).status, 403);
+  const retained = await c.request('/api/room', { token: observer.token });
+  assert.equal(retained.status, 200);
+  assert.equal(retained.data.room.code, otherCode);
+  assert.equal(retained.data.room.hostId, observer.player.id);
+  assert.deepEqual(retained.data.room.players.map(p => p.id), [observer.player.id, otherGuest.player.id]);
+  assert.equal(retained.data.memberships.some(m => m.code === code), false);
+  assert.equal(retained.data.memberships.some(m => m.code === otherCode), true);
+});
+
+test('host cannot remove players or observers after the game has started', async t => {
+  const c = await setup(t), { people, code } = await kickLobby(c, 6), host = people[0];
+  for (const person of people.slice(1)) assert.equal((await c.request('/api/ready?code=' + code, { token: person.token, body: { ready: true } })).status, 200);
+  const started = await c.request('/api/start?code=' + code, { token: host.token, body: {} });
+  assert.equal(started.status, 200, JSON.stringify(started.data));
+  assert.ok(started.data.room.game);
+  assert.equal(started.data.room.canKick, false);
+  assert.deepEqual(started.data.room.spectators, []);
+  const observer = await c.session('开局后观众');
+  const watching = await c.request('/api/join', { token: observer.token, body: { code } });
+  assert.equal(watching.status, 200);
+  assert.equal(watching.data.room.isSpectator, true);
+  assert.equal(watching.data.room.canKick, false);
+  assert.deepEqual(watching.data.room.spectators, []);
+  for (const target of [people[1], observer]) {
+    const rejected = await c.request('/api/kick?code=' + code, { token: host.token, body: { targetId: target.player.id } });
+    assert.equal(rejected.status, 400, JSON.stringify(rejected.data));
+    assert.equal((await c.request('/api/room?code=' + code, { token: target.token })).status, 200);
+  }
+  const after = (await c.request('/api/room?code=' + code, { token: host.token })).data.room;
+  assert.deepEqual(after.players.map(p => p.id), people.map(p => p.player.id));
+  assert.ok(after.game);
+  assert.equal(after.canKick, false);
+  assert.deepEqual(after.spectators, []);
+});

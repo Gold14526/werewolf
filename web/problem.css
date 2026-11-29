@@ -561,3 +561,11 @@ body {
 .lg-ad-caption span::before { content: 'AD'; font: 700 9px Arial,sans-serif; border: 1px solid; border-radius: 2px; padding: 0 1px; margin-right: 4px; }
 .lg-ad-caption button { position: absolute; right: 9px; top: 9px; pointer-events: auto; font: 18px/21px Arial,sans-serif; min-width: 23px; border-radius: 3px; background: #0008; color: white; }
 @media(max-width:640px) { .lg-header-tools { gap: 4px; align-items: center; } .lg-header-tools a,.lg-problem-tabs .lg-header-tools button { font-size: 12px; padding: 2px 4px; min-height: 26px; } .lg-page > .lg-problem-tabs { flex-wrap: wrap; gap: 8px; } .lg-topbar-tools { gap: 9px; } }
+
+.lg-background .kick-member { color: #b42318; font-size: 11px; line-height: 1.4; min-height: 24px; padding: 2px 5px; }
+.lg-background .seat > .kick-member { margin-top: 3px; }
+.lg-background .kick-member:hover { color: #861b12; text-decoration: underline; }
+.lg-background .waiting-spectators { margin: 10px 0; color: #666; font-size: 12px; }
+.lg-background .waiting-spectators ul { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; margin: 5px 0 0; padding: 0; }
+.lg-background .waiting-spectators li { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.lg-background .waiting-spectators li > span { overflow-wrap: anywhere; }

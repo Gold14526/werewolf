@@ -13,7 +13,7 @@ const source = (await readFile(new URL('../web/app.js', import.meta.url), 'utf8'
 const reply = body => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 const json = value => JSON.parse(JSON.stringify(value));
 
-async function frontend(savedStorage = new Map(), { writeClipboard, scheduleTimeout = () => 0, cancelTimeout = () => {} } = {}) {
+async function frontend(savedStorage = new Map(), { writeClipboard, scheduleTimeout = () => 0, cancelTimeout = () => {}, respond } = {}) {
   const elements = new Map(), callbacks = new Map(), calls = [], copied = [], navigations = [];
   let serverRoom = null;
   const el = () => ({ innerHTML: '', textContent: '', value: '', checked: false, dataset: {},
@@ -38,7 +38,9 @@ async function frontend(savedStorage = new Map(), { writeClipboard, scheduleTime
     fetch: async (url, options = {}) => {
       const {pathname:path,search}=new URL(url,location.href);
       const body=options.body&&JSON.parse(options.body);
-      calls.push({ path,search,method:options.method||'GET',body });
+      const call={ path,search,method:options.method||'GET',body };
+      calls.push(call);
+      if(respond){const custom=await respond(call,json(serverRoom));if(custom)return custom;}
       if(path==='/api/action'&&['vote','sheriff_vote'].includes(body.type)){
         serverRoom.game.submitted=true;
         serverRoom.game.myVoteTargetId=body.targetId;
@@ -857,4 +859,148 @@ test('a failed repeat copy clears only its own earlier success message', async t
   assert.equal(first.disabled, false);
   assert.equal(ui.elements.get('#toast').textContent, '');
   assert.match(ui.elements.get('#modal-root').innerHTML, /sample-copy-text/);
+});
+
+const waitingMembers = () => ({ canKick: true,
+  players: [{ id: 'me', name: '测试玩家', seat: 1, ready: false }, { id: 'target', name: '目标玩家', seat: 2, ready: false }],
+  spectators: [{ id: 'watcher', name: '观众甲' }],
+});
+const kickCalls = ui => ui.calls.filter(call => call.path === '/api/kick');
+
+test('waiting host confirms removal and sends the target to the displayed room', async () => {
+  const ui = await frontend(new Map(), { respond: (call, room) => {
+    if (call.path === '/api/kick') return reply({ room: { ...room,
+      players: room.players.filter(p => p.id !== call.body.targetId),
+      spectators: room.spectators.filter(p => p.id !== call.body.targetId),
+    } });
+  } });
+  ui.putInRoom(null, waitingMembers());
+  assert.match(ui.html(), /data-kick="target"/);
+  assert.match(ui.html(), /data-kick="watcher"/);
+  assert.doesNotMatch(ui.html(), /data-kick="me"/);
+  ui.app.state.target = 'unrelated-game-target';
+  await ui.click({ kick: 'target', kickRoom: '123456' });
+  assert.equal(kickCalls(ui).length, 0);
+  assert.match(ui.elements.get('#modal-root').innerHTML, /确认踢出/);
+  assert.equal(ui.app.state.target, 'unrelated-game-target');
+  await ui.click({ do: 'confirm-kick' });
+  assert.equal(kickCalls(ui).length, 1);
+  assert.equal(kickCalls(ui)[0].search, '?code=123456');
+  assert.deepEqual(kickCalls(ui)[0].body, { targetId: 'target' });
+  assert.equal(ui.app.state.room.players.some(p => p.id === 'target'), false);
+  assert.equal(ui.elements.get('#modal-root').innerHTML, '');
+  assert.match(ui.elements.get('#toast').textContent, /已将 目标玩家 移出房间/);
+});
+
+test('spectator removal can be cancelled before the host confirms', async () => {
+  const ui = await frontend(new Map(), { respond: (call, room) => {
+    if (call.path === '/api/kick') return reply({ room: { ...room, spectators: [] } });
+  } });
+  ui.putInRoom(null, waitingMembers());
+  await ui.click({ kick: 'watcher', kickRoom: '123456' });
+  assert.match(ui.elements.get('#modal-root').innerHTML, /观众甲/);
+  await ui.click({ do: 'close-modal' });
+  assert.equal(kickCalls(ui).length, 0);
+  assert.equal(ui.app.state.room.spectators.length, 1);
+  await ui.click({ kick: 'watcher', kickRoom: '123456' });
+  await ui.click({ do: 'confirm-kick' });
+  assert.deepEqual(kickCalls(ui)[0].body, { targetId: 'watcher' });
+  assert.equal(ui.app.state.room.spectators.length, 0);
+});
+
+test('kick controls require a supported waiting host and never appear in games or replays', async () => {
+  const ui = await frontend();
+  for (const overrides of [{ canKick: undefined }, { canKick: false }, { hostId: 'target' }, { isSpectator: true }]) {
+    ui.putInRoom(null, { ...waitingMembers(), ...overrides });
+    assert.doesNotMatch(ui.html(), /data-kick=/);
+    await ui.click({ kick: 'target', kickRoom: '123456' });
+    assert.equal(kickCalls(ui).length, 0);
+    assert.equal(ui.elements.get('#modal-root').innerHTML, '');
+  }
+  ui.putInRoom(gameView(), waitingMembers());
+  assert.doesNotMatch(ui.html(), /data-kick=/);
+  ui.putInRoom(null, waitingMembers());
+  ui.app.state.demo = true; ui.app.render();
+  assert.doesNotMatch(ui.html(), /data-kick=/);
+  ui.app.state.demo = false;
+  ui.app.state.replay = { ...ui.app.state.room, game: gameView() }; ui.app.render();
+  assert.doesNotMatch(ui.html(), /data-kick=/);
+});
+
+test('a stale kick confirmation cannot survive a room or permission change', async () => {
+  const ui = await frontend();
+  for (const change of [
+    room => { room.game = gameView(); },
+    room => { room.hostId = 'target'; },
+    room => { room.canKick = false; },
+    room => { room.players = room.players.filter(p => p.id !== 'target'); },
+    room => { room.code = '654321'; },
+  ]) {
+    ui.putInRoom(null, waitingMembers());
+    await ui.click({ kick: 'target', kickRoom: '123456' });
+    change(ui.app.state.room); ui.app.render();
+    assert.equal(ui.elements.get('#modal-root').innerHTML, '');
+    await ui.click({ do: 'confirm-kick' });
+    assert.equal(kickCalls(ui).length, 0);
+  }
+});
+
+test('duplicate confirmation sends once and a late kick response cannot switch rooms', async () => {
+  let release;
+  const deferred = new Promise(resolve => { release = resolve; });
+  const ui = await frontend(new Map(), { respond: async (call, room) => {
+    if (call.path !== '/api/kick') return;
+    await deferred;
+    return reply({ room: { ...room, players: room.players.filter(p => p.id !== 'target') } });
+  } });
+  ui.putInRoom(null, waitingMembers());
+  await ui.click({ kick: 'target', kickRoom: '123456' });
+  const first = ui.click({ do: 'confirm-kick' });
+  await ui.click({ do: 'confirm-kick' });
+  assert.equal(kickCalls(ui).length, 1);
+  assert.equal(ui.app.state.room.players.some(p => p.id === 'target'), true);
+  ui.putInRoom(null, { ...waitingMembers(), code: '654321' });
+  assert.equal(ui.elements.get('#modal-root').innerHTML, '');
+  release(); await first;
+  assert.equal(ui.app.state.room.code, '654321');
+  assert.equal(kickCalls(ui)[0].search, '?code=123456');
+  assert.doesNotMatch(ui.elements.get('#toast').textContent, /已将 目标玩家/);
+});
+
+test('removed members return to the lobby with a notice and retain their other membership and identity', async () => {
+  for (const error of ['你已被房主移出这个房间', '你尚未加入这个房间']) {
+    let active = false;
+    const otherRoom = { code: '654321', name: '另一个房间', config: engine.STANDARD_CONFIG,
+      players: [{ id: 'me', name: '测试玩家', seat: 1 }], hostId: 'me', messages: [], game: null };
+    const ui = await frontend(new Map(), { respond: call => {
+      if (!active || call.path !== '/api/room') return;
+      if (call.search === '?code=123456') return new Response(JSON.stringify({ error }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+      if (!call.search) return reply({ room: otherRoom, memberships: [{ code: '654321', name: '另一个房间' }] });
+    } });
+    ui.putInRoom(null, { ...waitingMembers(), hostId: 'target', canKick: false });
+    ui.elements.get('#modal-root').innerHTML = '<p>旧房间弹窗</p>';
+    active = true;
+    await ui.app.refreshData(true);
+    assert.equal(ui.app.state.room.code, '654321');
+    assert.equal(ui.app.state.memberships.length, 1);
+    assert.equal(ui.app.state.memberships[0].code, '654321');
+    assert.equal(ui.app.state.token, 'test-token');
+    if (error === '你已被房主移出这个房间') {
+      assert.equal(ui.app.state.page, 'lobby');
+      assert.equal(ui.elements.get('#modal-root').innerHTML, '');
+      assert.equal(ui.elements.get('#toast').textContent, error);
+    } else assert.doesNotMatch(ui.elements.get('#toast').textContent, /被房主移出/);
+  }
+});
+
+test('server rejection leaves the target in the room and reports the reason', async () => {
+  const ui = await frontend(new Map(), { respond: call => {
+    if (call.path === '/api/kick') return new Response(JSON.stringify({ error: '游戏开始后不能移出成员' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+  } });
+  ui.putInRoom(null, waitingMembers());
+  await ui.click({ kick: 'target', kickRoom: '123456' });
+  await ui.click({ do: 'confirm-kick' });
+  assert.equal(kickCalls(ui).length, 1);
+  assert.equal(ui.app.state.room.players.some(p => p.id === 'target'), true);
+  assert.match(ui.elements.get('#toast').textContent, /游戏开始后不能移出成员/);
 });

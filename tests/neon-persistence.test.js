@@ -423,3 +423,43 @@ test('Postgres health reports durable storage and connection failures never fall
     assert.equal(Object.hasOwn(response.data, 'token'), false);
   }
 });
+
+test('Postgres reopen preserves a waiting-room kick and the same identity may explicitly rejoin', async t => {
+  const c = await setup(t, { persistent: true });
+  const host = await c.session('持久踢人房主'), guest = await c.session('持久被移出玩家');
+  const created = await c.request('/api/rooms', { token: host.token, body: { config, visibility: 'private' } });
+  assert.equal(created.status, 200, created.data.error);
+  const code = created.data.room.code;
+  assert.equal((await c.request('/api/join', { token: guest.token, body: { code } })).status, 200);
+  const removed = await c.request('/api/kick?code=' + code, { token: host.token, body: { targetId: guest.player.id } });
+  assert.equal(removed.status, 200, removed.data.error);
+  const saved = await c.snapshot();
+  const savedGuest = [...saved.sessions.values()].find(s => s.id === guest.player.id);
+  assert.ok(savedGuest, 'removal must preserve the authenticated identity');
+  assert.equal(savedGuest.kickedFrom, code);
+  await c.restart();
+  const reopened = await c.snapshot();
+  const reopenedGuest = [...reopened.sessions.values()].find(s => s.id === guest.player.id);
+  assert.ok(reopenedGuest);
+  assert.equal(reopenedGuest.roomCode, null);
+  assert.equal(reopenedGuest.kickedFrom, code);
+  assert.deepEqual(reopened.rooms.get(code).players.map(p => p.id), [host.player.id]);
+  assert.equal(reopened.rooms.get(code).spectators?.includes(guest.player.id) ?? false, false);
+  const restored = await c.request('/api/session', { token: guest.token, body: {} });
+  assert.equal(restored.status, 200, restored.data.error);
+  assert.equal(restored.data.token, guest.token);
+  assert.equal(restored.data.player.id, guest.player.id);
+  const outside = await c.request('/api/room', { token: guest.token });
+  assert.equal(outside.status, 200);
+  assert.equal(outside.data.room, null);
+  assert.deepEqual(outside.data.memberships, []);
+  assert.equal((await c.request('/api/room?code=' + code, { token: guest.token })).status, 403);
+  const joined = await c.request('/api/join', { token: guest.token, body: { code } });
+  assert.equal(joined.status, 200, joined.data.error);
+  assert.equal(joined.data.room.code, code);
+  assert.equal(joined.data.room.isSpectator, false);
+  assert.equal(joined.data.room.canKick, false);
+  assert.deepEqual(joined.data.room.players.map(p => p.id), [host.player.id, guest.player.id]);
+  const rejoined = await c.snapshot();
+  assert.equal([...rejoined.sessions.values()].find(s => s.id === guest.player.id).kickedFrom, undefined);
+});

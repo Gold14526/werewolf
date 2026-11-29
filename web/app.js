@@ -16,7 +16,7 @@ const state = {
   apiBase:(storage.get('apiBase') || defaultApi).replace(/\/+$/,''),
   token:'', player:null, online:false, checking:true, room:null, memberships:[], rooms:[], history:[], standings:[],
   demo:false, demoGame:null, demoHistory:[], replay:null, target:null, actionKey:'', draft:'', wolfDraft:'',
-  config:copy(STANDARD_CONFIG), modal:null, skill:null, busy:false, pollFailures:0,
+  config:copy(STANDARD_CONFIG), modal:null, skill:null, kick:null, busy:false, pollFailures:0,
   pendingInvite: /^\d{6}$/.test(new URL(location.href).searchParams.get('room')||'') ? new URL(location.href).searchParams.get('room') : null,
 };
 storage.set('name',state.name);
@@ -31,7 +31,7 @@ let connectPromise=null, nextReconnectAt=0, retryDelay=5000, networkRevision=0, 
 
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),3500);}
 function modal(title,body){state.modal=title;$('#modal-root').innerHTML=`<div class="overlay"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title">${title}</h2><button class="close" data-do="close-modal" aria-label="关闭">×</button></div><div class="modal-body">${body}</div></section></div>`;setTimeout(()=>$('.modal input,.modal button,.modal select')?.focus(),0);}
-function closeModal(){state.modal=null;state.skill=null;$('#modal-root').innerHTML='';}
+function closeModal(){state.modal=null;state.skill=null;state.kick=null;$('#modal-root').innerHTML='';}
 function rules(){return `<ol class="rules-list">
   <li><strong>身份：</strong>默认 12 人标准局，${roleTags(STANDARD_CONFIG)}。开局随机分配身份；狼人知道同伴，其他玩家只知道自己。</li>
   <li><strong>天黑：</strong>守卫、狼人、预言家、女巫依次行动。玩家和观战者都可以在题目背景或提交文件中看到当前阶段和剩余时间。同一身份有多人时，每人独立确认自己的行动，截止前可改选或放弃。狼队行动时可在队内频道讨论并选择袭击目标，白天可在「提交文件」查看队内聊天和历夜刀口；预言家独自获知查验结果。已配置的夜间阶段保留固定时长，不因对应身份出局而跳过。未操作至超时视为放弃。</li>
@@ -270,6 +270,41 @@ function runoffPlayerIds(game) {
   }
   return [];
 }
+function canManageWaitingRoom(room){
+  return Boolean(room?.canKick === true && !state.demo && !state.replay && !room.game && !room.isSpectator && state.player?.id && room.hostId === state.player.id);
+}
+function kickScope(room=state.room){return JSON.stringify([state.apiBase,state.player?.id,room?.code,room?.createdAt]);}
+function kickTarget(pending=state.kick){
+  const room=state.room;
+  if(!pending||state.page!=='room'||pending.scope!==kickScope(room)||!canManageWaitingRoom(room)||pending.targetId===state.player.id)return null;
+  return [...room.players,...(room.spectators||[])].find(player=>player.id===pending.targetId)||null;
+}
+function kickButton(room,player){
+  if(!canManageWaitingRoom(room)||player.id===state.player.id)return '';
+  return `<button type="button" class="link-button small kick-member" data-kick="${escape(player.id)}" data-kick-room="${escape(room.code)}" aria-label="踢出 ${escape(player.name)}">踢出</button>`;
+}
+function spectatorControls(room){
+  const spectators=room.spectators||[];
+  if(!canManageWaitingRoom(room)||!spectators.length)return '';
+  return `<div class="waiting-spectators"><strong>观众（${spectators.length}）</strong><ul>${spectators.map(player=>`<li><span>${escape(player.name)}</span>${kickButton(room,player)}</li>`).join('')}</ul></div>`;
+}
+function kickModal(targetId,code){
+  const pending={targetId,code,scope:kickScope(),submitting:false},target=kickTarget(pending);
+  if(code!==state.room?.code||!target)throw new Error('房间状态已变化，请重新选择要移出的成员');
+  closeModal();state.kick=pending;
+  modal('踢出成员',`<p>确定将 <strong>${escape(target.name)}</strong> 移出当前房间吗？</p><p class="small muted">对方可以重新加入。</p><div class="controls"><button type="button" class="btn secondary" data-do="close-modal">取消</button><button type="button" class="btn primary" data-do="confirm-kick">确认踢出</button></div>`);
+}
+async function confirmKick(){
+  const pending=state.kick,target=kickTarget(pending);
+  if(!target){if(state.kick===pending)closeModal();throw new Error('房间状态已变化，请重新选择要移出的成员');}
+  if(pending.submitting)return;
+  pending.submitting=true;
+  try{
+    await mutation('/api/kick',{targetId:pending.targetId});
+    if(state.kick===pending)closeModal();
+    if(state.page==='room'&&kickScope()===pending.scope)toast(`已将 ${target.name} 移出房间`);
+  }catch(error){if(state.kick===pending)pending.submitting=false;throw error;}
+}
 function roomBackground(room){
   const game=room.game,myId=state.player?.id,me=room.players.find(p=>p.id===myId),host=room.hostId===myId;
   const players=game?.players||room.players,capacity=size(room.config),current=game?.players.find(p=>p.id===game.currentSpeakerId),voting=isVoting(game),wolfView=hasWolfView(room);
@@ -285,8 +320,8 @@ function roomBackground(room){
     const roleBadge=publicRole?`<span class="seat-role" aria-label="公开身份：${escape(ROLE_INFO[publicRole]?.name||publicRole)}">${badge(publicRole)}</span>`:
       teamRole?`<span class="seat-role team-role" role="img" aria-label="仅狼队可见：${escape(ROLE_INFO[teamRole].name)}" title="仅狼队可见">${badge(teamRole)}</span>`:'';
 
-    return `<div class="seat ${p.id===myId?'me':''} ${p.alive===false?'dead':''} ${p.id===game?.currentSpeakerId?'speaking':''} ${selected?'selected':''}${tied?' tied':''}"><span class="seat-number">${p.seat}</span>${roleBadge}<button type="button" class="avatar lg-seat-button ${selected?'selected':''}" style="--avatar-hue:${(p.seat*47)%360}" ${selectable?`data-target="${escape(p.id)}"`:'disabled'} aria-label="${selectable?'选择投票目标：':''}${p.seat} 号 ${escape(p.name)}" aria-pressed="${selected}">${escape(p.name.slice(0,1))}</button><div class="seat-name">${escape(p.name)}${p.id===myId?'（你）':''}</div><div class="seat-status">${playerStatus(p,game,ready)}${tied?' <span class="badge tie-badge">平票 PK</span>':''}${p.id===game?.sheriffId?' <span class="badge sheriff">警长</span>':''}${p.foolRevealed?' <span class="badge villager">已翻牌 · 无投票权</span>':''}${p.id===room.hostId&&!game?' · 房主':''}</div></div>`;
-  }).join('')}</div>${game?sheriffPanel(game):''}
+    return `<div class="seat ${p.id===myId?'me':''} ${p.alive===false?'dead':''} ${p.id===game?.currentSpeakerId?'speaking':''} ${selected?'selected':''}${tied?' tied':''}"><span class="seat-number">${p.seat}</span>${roleBadge}<button type="button" class="avatar lg-seat-button ${selected?'selected':''}" style="--avatar-hue:${(p.seat*47)%360}" ${selectable?`data-target="${escape(p.id)}"`:'disabled'} aria-label="${selectable?'选择投票目标：':''}${p.seat} 号 ${escape(p.name)}" aria-pressed="${selected}">${escape(p.name.slice(0,1))}</button><div class="seat-name">${escape(p.name)}${p.id===myId?'（你）':''}</div><div class="seat-status">${playerStatus(p,game,ready)}${tied?' <span class="badge tie-badge">平票 PK</span>':''}${p.id===game?.sheriffId?' <span class="badge sheriff">警长</span>':''}${p.foolRevealed?' <span class="badge villager">已翻牌 · 无投票权</span>':''}${p.id===room.hostId&&!game?' · 房主':''}</div>${kickButton(room,p)}</div>`;
+  }).join('')}</div>${spectatorControls(room)}${game?sheriffPanel(game):''}
   ${game?'':'<button type="button" class="link-button small" data-do="view-room-tags" aria-controls="sidebar-tags">查看本房规则</button>'}
   ${!game?`<div class="controls">${room.isSpectator?'':room.matchmaking?'<span class="queue-count">满员后自动开始</span>':`<button class="btn ${me?.ready?'secondary':'primary'}" data-do="ready">${me?.ready?'取消准备':'准备'}</button>${host?`<button class="btn primary" data-do="start" ${room.players.length<capacity||room.players.some(p=>!p.ready)?'disabled':''}>开始游戏</button>`:''}`}${room.isSpectator?'':'<button class="btn secondary" data-do="observe">加入观战席</button>'}<button class="btn secondary" data-do="leave">${room.matchmaking&&!room.isSpectator?'取消匹配':'离开房间'}</button></div>`:state.replay?'<div class="controls"><button class="btn secondary" data-do="night-actions">查看夜间记录</button></div>':game.phase==='finished'?`<div class="controls"><button class="btn primary" data-do="leave">返回大厅</button><button class="btn secondary" data-do="night-actions">查看夜间记录</button></div>`:`${NIGHT_PHASES.includes(game.phase)?'<div class="action-panel"><button class="btn primary" data-do="night-actions">提交答案 → 提交文件</button><p class="small muted">展开「标签」可查看你的身份。</p></div>':actionPanel(game)}<div class="controls">${room.isSpectator?'<button class="btn secondary small" data-do="leave">离开房间</button>':''}${game.canWithdraw?'<button class="btn secondary small" data-do="withdraw">退出竞选（退水）</button>':''}${state.demo?'<button class="btn secondary small" data-do="demo-next">跳到本阶段结算</button><button class="btn secondary small" data-do="leave">退出试玩</button>':''}</div>`}`;
 }
@@ -545,6 +580,7 @@ const roomDrafts = new Map();
 let draftScope = null, renderedView = null, renderedMarkup = '';
 function render(){
   const room = state.room;
+  if(state.kick&&!kickTarget()){const submitting=state.kick.submitting;closeModal();if(!submitting)toast('房间状态已变化，请重新选择要移出的成员');}
   const scope = room && JSON.stringify([state.apiBase, state.player?.id, state.demo, room.code, room.createdAt]);
   if (scope !== draftScope) {
     if (draftScope && (state.draft || state.wolfDraft)) roomDrafts.set(draftScope, {draft:state.draft, wolfDraft:state.wolfDraft});
@@ -751,14 +787,23 @@ async function refreshData(force=false){
   const revision=networkRevision;
   try{
     const pin=state.room?.code||sessionStore.get('room:'+state.apiBase);
-    let r;
+    let r,kicked=false;
     try{r=await request(roomPath('/api/room',pin));}
-    catch(error){if(!pin||![403,404].includes(error.status))throw error;r=await request('/api/room');}
-    if(revision!==networkRevision||state.demo)return;let changed=false;const json=JSON.stringify(r.room);
+    catch(error){
+      if(!pin||![403,404].includes(error.status))throw error;
+      kicked=error.status===403&&error.message==='你已被房主移出这个房间';
+      r=await request('/api/room');
+    }
+    if(revision!==networkRevision||state.demo)return;
+    let changed=false;const lostActiveRoom=kicked&&state.room?.code===pin,json=JSON.stringify(r.room);
     if(r.memberships&&JSON.stringify(r.memberships)!==JSON.stringify(state.memberships)){state.memberships=r.memberships;changed=true;}
     sessionStore.set('room:'+state.apiBase,r.room?.code||'');
     if(json!==lastRoomJson){state.room=r.room;lastRoomJson=json;changed=true;}
-    if(force && !state.replay && state.room && !state.pendingInvite && state.page==='lobby' && state.checking)state.page='room';
+    if(kicked){
+      if(lostActiveRoom&&!state.replay){closeModal();if(state.page==='room')state.page='lobby';}
+      toast('你已被房主移出这个房间');changed=true;
+    }
+    if(force && !kicked && !state.replay && state.room && !state.pendingInvite && state.page==='lobby' && state.checking)state.page='room';
     const lobbyVisible=document.visibilityState!=='hidden'&&['lobby','history'].includes(state.page);
     if(lobbyVisible&&(force||Date.now()-lastLobbyRefreshAt>=30000)){
       lastLobbyRefreshAt=Date.now();
@@ -778,7 +823,7 @@ function roomPath(path,code=state.room?.code){return code?`${path}?code=${encode
 async function mutation(path,data={}){
   ensureOnline();
   const roomCode=state.room?.code;
-  const scoped=['/api/ready','/api/start','/api/seat','/api/action','/api/chat','/api/leave'].includes(path);
+  const scoped=['/api/ready','/api/start','/api/seat','/api/kick','/api/action','/api/chat','/api/leave'].includes(path);
   networkRevision++;
   try{
     const result=await request(scoped?roomPath(path,roomCode):path,data);
@@ -906,7 +951,8 @@ document.addEventListener('click',async event=>{
   if(b.dataset.skillTarget||b.dataset.skillChoice){if(state.skill){state.skill.targetId=b.dataset.skillTarget||null;renderSkillModal();}return;}
   state.busy=true;b.dataset.pending='';b.disabled=true;
   try{
-    if(b.dataset.seat){
+    if(b.dataset.kick){kickModal(b.dataset.kick,b.dataset.kickRoom);}
+    else if(b.dataset.seat){
       if(!state.room||state.replay||state.room.game)throw new Error('开局前才能选择座位');
       await mutation('/api/seat',{seat:Number(b.dataset.seat)});
     }else if(b.dataset.join)await joinRoom(b.dataset.join);
@@ -923,6 +969,7 @@ document.addEventListener('click',async event=>{
     }
     else switch(b.dataset.do){
       case'close-modal':closeModal();break;
+      case'confirm-kick':await confirmKick();break;
       case'profile':profileModal();break;
       case'settings':settingsModal();break;
       case'reconnect':await connect();toast(state.online?'联机连接已恢复':'暂时无法连接，将继续自动重试');break;

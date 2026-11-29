@@ -20,7 +20,10 @@ export function memberships(rooms, id) {
 export function selectRoom(rooms, session, code, required = true) {
   const room = rooms.get(code ?? session.roomCode);
   if (room && isMember(room, session.id)) return room;
-  if (code != null) throw Object.assign(new Error('你尚未加入这个房间'), { status: 403 });
+  if (code != null) {
+    const message = code === session.kickedFrom ? '你已被房主移出这个房间' : '你尚未加入这个房间';
+    throw Object.assign(new Error(message), { status: 403 });
+  }
   session.roomCode = null;
   if (required) throw Object.assign(new Error('请先进入房间'), { status: 404 });
   return null;
@@ -128,6 +131,7 @@ export function enterRoom(rooms, room, session, ready, extra, announce) {
     }
   }
   session.roomCode = room.code;
+  if (session.kickedFrom === room.code) delete session.kickedFrom;
 }
 
 export function dropMember(rooms, room, person, announce) {
@@ -143,6 +147,21 @@ export function dropMember(rooms, room, person, announce) {
   }
   if (person.roomCode === room.code) person.roomCode = null;
   if (!room.players.some(p => !p.retired) && !room.spectators?.length) rooms.delete(room.code);
+}
+
+export function kickMember(room, actorId, target, announce) {
+  const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+  if (!room) throw fail('请先进入房间', 404);
+  if (room.hostId !== actorId || !hasSeat(room, actorId)) throw fail('只有房主可以移出成员', 403);
+  if (room.game) throw fail('游戏开始后不能移出成员');
+  if (!target || !isMember(room, target.id)) throw fail('该成员已不在房间中', 404);
+  if (target.id === actorId) throw fail('不能移出自己');
+  preserveMessageSeats(room);
+  room.players = room.players.filter(player => player.id !== target.id);
+  if (room.spectators) room.spectators = room.spectators.filter(id => id !== target.id);
+  if (target.roomCode === room.code) target.roomCode = null;
+  target.kickedFrom = room.code;
+  announce(target.name + ' 被房主移出了房间');
 }
 
 export function requireSeat(room, id) {

@@ -6,7 +6,7 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { STANDARD_CONFIG, validateConfig, createGame, act, canChat, isWolfRole } from '../web/engine.js';
-import { activeRoom, allowAction, capacity, deathTurn, dropMember, enterRoom, gameView, isWatcher, memberships, messagesFor, placeSeat, recoverClock, requireSeat, selectRoom, synchronizeSeats, updateRoom } from './room-members.mjs';
+import { activeRoom, allowAction, capacity, deathTurn, dropMember, enterRoom, gameView, hasSeat, isWatcher, kickMember, memberships, messagesFor, placeSeat, recoverClock, requireSeat, selectRoom, synchronizeSeats, updateRoom } from './room-members.mjs';
 import { openPersistence } from './persistence.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
@@ -155,10 +155,13 @@ export function createApp(options = {}) {
   function refresh(room, now) { updateRoom(room, now, announce(room)); }
   function serialize(room, session, now) {
     if (!room) return null;
+    const canKick = !room.game && room.hostId === session.id && hasSeat(room, session.id);
     return {
       code: room.code, name: room.name, hostId: room.hostId, visibility: room.visibility,
       isSpectator: isWatcher(room, session.id), matchmaking: room.matchmaking, config: room.config, createdAt: room.createdAt,
       players: room.players.map(p => ({ id: p.id, name: p.name, seat: p.seat, ready: p.ready, connected: now - p.session.lastSeen < 45 * SECOND })),
+      canKick,
+      spectators: canKick ? (room.spectators ?? []).map(id => [...sessions.values()].find(person => person.id === id)).filter(Boolean).map(({ id, name }) => ({ id, name })) : [],
       messages: messagesFor(room, session.id, isWatcher(room, session.id)),
       game: room.game ? gameView(room.game, session.id, isWatcher(room, session.id)) : null,
     };
@@ -377,6 +380,13 @@ export function createApp(options = {}) {
           case '/api/leave':
             if (room) dropMember(rooms, room, session, announce(room));
             room = null; break;
+          case '/api/kick': {
+            if (!room) throw fail('请先进入房间', 404);
+            if (typeof body.targetId !== 'string' || !body.targetId) throw fail('请选择要移出的成员');
+            const target = [...sessions.values()].find(person => person.id === body.targetId);
+            kickMember(room, session.id, target, announce(room));
+            break;
+          }
           case '/api/seat': {
             if (!room) throw fail('请先进入房间', 404);
             placeSeat(rooms, room, session, body.seat, room.matchmaking, { session }, announce(room));

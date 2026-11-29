@@ -1,5 +1,5 @@
 import { STANDARD_CONFIG, validateConfig, createGame, act, canChat, isWolfRole } from '../web/engine.js';
-import { activeRoom, allowAction, capacity, deathTurn, dropMember, enterRoom, gameView, isWatcher, memberships, messagesFor, placeSeat, requireSeat, selectRoom, synchronizeSeats, updateRoom } from '../server/room-members.mjs';
+import { activeRoom, allowAction, capacity, deathTurn, dropMember, enterRoom, gameView, hasSeat, isWatcher, kickMember, memberships, messagesFor, placeSeat, requireSeat, selectRoom, synchronizeSeats, updateRoom } from '../server/room-members.mjs';
 import { withState } from './store.js';
 
 const MINUTE = 60000, HOUR = 60 * MINUTE;
@@ -47,10 +47,13 @@ function trimRoom(room) {
 function announce(room, now) { return text => pushMessage(room, '系统', text, now); }
 function serialize(state, room, session, now) {
   if (!room) return null;
+  const canKick = !room.game && room.hostId === session.id && hasSeat(room, session.id);
   return {
     code: room.code, name: room.name, hostId: room.hostId, visibility: room.visibility,
     isSpectator: isWatcher(room, session.id), matchmaking: room.matchmaking, config: room.config, createdAt: room.createdAt,
     players: room.players.map(p => ({ id: p.id, seat: p.seat, name: p.name, ready: p.ready, connected: now - (sessionById(state, p.id)?.lastSeen ?? 0) < 45000 })),
+    canKick,
+    spectators: canKick ? (room.spectators ?? []).map(id => sessionById(state, id)).filter(Boolean).map(({ id, name }) => ({ id, name })) : [],
     messages: messagesFor(room, session.id, isWatcher(room, session.id)),
     game: room.game ? gameView(room.game, session.id, isWatcher(room, session.id)) : null,
   };
@@ -207,6 +210,12 @@ function handleState(state, request, body, context) {
     case '/api/leave': {
       if (room) dropMember(state.rooms, room, session, announce(room, now));
       room = null; break;
+    }
+    case '/api/kick': {
+      if (!room) throw fail('请先进入房间', 404);
+      if (typeof body.targetId !== 'string' || !body.targetId) throw fail('请选择要移出的成员');
+      kickMember(room, session.id, sessionById(state, body.targetId), announce(room, now));
+      break;
     }
     case '/api/seat': {
       if (!room) throw fail('请先进入房间', 404);
