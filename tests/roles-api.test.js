@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/index.mjs';
-import { STANDARD_CONFIG } from '../web/engine.js';
+import { STANDARD_CONFIG, isWolfRole } from '../web/engine.js';
 import { handleApi } from '../worker/api.js';
 import { TestD1Database } from './d1-shim.js';
 
@@ -930,5 +930,149 @@ for (const backend of ['node', 'cloud']) {
       stored.game.config.sheriff = false;
     } });
     await dayWithoutElection(participant);
+  });
+}
+
+const expandedConfig = {
+  roles: { nightmare: 1, wolfBeauty: 1, bloodMoonApostle: 1, hiddenWolf: 1,
+    dreamer: 1, magician: 1, demonHunter: 1, gravekeeper: 1, miracleMerchant: 1, villager: 5 },
+  victory: 'side', nightSeconds: 30, otherNightSeconds: 30, daySeconds: 60, sheriff: false,
+};
+
+async function roomFor(c, person) {
+  const response = await c.request('/api/room', { token: person.token });
+  assert.equal(response.status, 200, response.data.error);
+  return response.data.room;
+}
+
+async function reachAbility(c, person, type) {
+  for (let steps = 0; steps < 16; steps++) {
+    const room = await roomFor(c, person);
+    if (room.game.action?.type === type) return room;
+    assert.equal(room.game.phase, 'night', `expected ${type} before dawn`);
+    c.setNow(room.game.deadline);
+  }
+  assert.fail(`night did not reach ${type}`);
+}
+
+for (const backend of ['node', 'cloud']) {
+  test(`${backend} accepts all nine roles and protects hidden-wolf and first-night nightmare information`, async t => {
+    const c = await setup(t, backend);
+    const { people, code } = await makeGame(c, expandedConfig);
+    const byRole = role => people.find(p => p.role === role);
+    const hidden = byRole('hiddenWolf'), nightmare = byRole('nightmare');
+    const beauty = byRole('wolfBeauty'), blood = byRole('bloodMoonApostle');
+    const civilian = byRole('villager');
+    assert.equal(new Set(people.map(p => p.role)).size, 10);
+    c.editRoom(code, room => room.messages.push({ id: 'pack-private', at: 1_800_000_000_000,
+      author: beauty.player.name, playerId: beauty.player.id, seat: beauty.room.players.find(p => p.id === beauty.player.id).seat,
+      text: 'advanced-roles-private-pack-message', channel: 'wolf' }));
+    for (const person of [hidden, nightmare, civilian]) {
+      const room = await roomFor(c, person);
+      assert.equal(JSON.stringify(room.messages).includes('advanced-roles-private-pack-message'), false);
+      for (const key of ['actions', 'night', 'investigations', 'audit']) assert.equal(Object.hasOwn(room.game, key), false);
+    }
+    const beautyBefore = (await roomFor(c, beauty)).game;
+    assert.equal(beautyBefore.players.find(p => p.id === hidden.player.id).role, undefined);
+    assert.equal(beautyBefore.players.find(p => p.id === nightmare.player.id).role, undefined);
+    assert.equal((await roomFor(c, nightmare)).game.players.filter(p => p.role).length, 1);
+    assert.equal((await roomFor(c, hidden)).game.players.find(p => p.id === nightmare.player.id).role, undefined);
+    assert.equal((await c.request('/api/action', { token: civilian.token, body: { type: 'nightmare', targetId: blood.player.id } })).status, 400);
+    assert.equal((await c.request('/api/action', { token: hidden.token, body: { type: 'wolf', targetId: civilian.player.id } })).status, 400);
+    assert.equal((await c.request('/api/chat', { token: hidden.token, body: { channel: 'wolf', text: 'forbidden hidden chat' } })).status, 400);
+    const spectator = await c.session('扩展角色观战');
+    const observed = await c.request('/api/join', { token: spectator.token, body: { code } });
+    assert.equal(observed.status, 200);
+    assert.ok(observed.data.room.game.players.every(p => p.role === undefined));
+    assert.equal(observed.data.room.messages.some(m => m.channel === 'wolf'), false);
+    assert.equal((await c.request('/api/action', { token: spectator.token, body: { type: 'nightmare', targetId: civilian.player.id } })).status, 403);
+
+    assert.equal((await c.request('/api/action', { token: nightmare.token,
+      body: { type: 'nightmare', targetId: civilian.player.id } })).status, 200);
+    c.setNow(beautyBefore.deadline);
+    const hiddenAfter = (await roomFor(c, hidden)).game;
+    assert.equal(hiddenAfter.players.filter(p => p.role && isWolfRole(p.role)).length, 4);
+    const beautyAfter = await roomFor(c, beauty);
+    assert.equal(beautyAfter.game.players.find(p => p.id === hidden.player.id).role, undefined);
+    assert.equal(beautyAfter.game.players.find(p => p.id === nightmare.player.id).role, 'nightmare');
+    assert.equal(beautyAfter.messages.some(m => m.text === 'advanced-roles-private-pack-message'), true);
+    assert.equal((await roomFor(c, nightmare)).messages.some(m => m.channel === 'wolf'), true);
+    assert.equal((await roomFor(c, hidden)).messages.some(m => m.channel === 'wolf'), false);
+
+    c.editRoom(code, room => {
+      for (const p of room.game.players) if (isWolfRole(p.role) && p.role !== 'hiddenWolf') p.alive = false;
+    });
+    const knife = await reachAbility(c, hidden, 'wolf');
+    assert.equal(knife.game.myRole, 'hiddenWolf');
+    const attack = await c.request('/api/action', { token: hidden.token,
+      body: { type: 'wolf', targetId: civilian.player.id, round: knife.game.round, turnDeadline: knife.game.action.deadline } });
+    assert.equal(attack.status, 200, attack.data.error);
+    assert.equal((await c.request('/api/chat', { token: hidden.token, body: { channel: 'wolf', text: 'hidden wolf now has the knife' } })).status, 200);
+    assert.equal((await roomFor(c, spectator)).messages.some(m => m.channel === 'wolf'), false);
+  });
+
+  test(`${backend} persists a magician pair and a merchant gift without overwriting the recipient's native ability`, async t => {
+    const c = await setup(t, backend, { durable: true });
+    const { people } = await makeGame(c, expandedConfig);
+    const byRole = role => people.find(p => p.role === role);
+    const magician = byRole('magician'), merchant = byRole('miracleMerchant'), dreamer = byRole('dreamer');
+    const [first, second] = people.filter(p => p.role === 'villager');
+    assert.equal((await c.request('/api/action', { token: byRole('nightmare').token,
+      body: { type: 'nightmare', targetId: second.player.id } })).status, 200);
+    let room = await reachAbility(c, magician, 'magician');
+    const pair = { type: 'magician', targetId: first.player.id, secondTargetId: second.player.id,
+      round: room.game.round, turnDeadline: room.game.action.deadline };
+    assert.equal((await c.request('/api/action', { token: magician.token, body: { ...pair, secondTargetId: pair.targetId } })).status, 400);
+    let result = await c.request('/api/action', { token: magician.token, body: pair });
+    assert.equal(result.status, 200, result.data.error);
+    assert.equal(result.data.room.game.action.selected.secondTargetId, second.player.id);
+    await c.reloadHandler();
+    room = await roomFor(c, magician);
+    assert.deepEqual(room.game.action.selected, { targetId: first.player.id, secondTargetId: second.player.id });
+    assert.equal(room.game.submitted, true);
+    assert.equal((await roomFor(c, first)).game.action, null);
+
+    room = await reachAbility(c, merchant, 'miracleMerchant');
+    result = await c.request('/api/action', { token: merchant.token, body: { type: 'miracleMerchant', targetId: dreamer.player.id, choice: 'guard' } });
+    assert.equal(result.status, 200, result.data.error);
+    c.setNow(room.game.deadline);
+    room = await reachAbility(c, dreamer, 'dreamer');
+    assert.equal(room.game.myRole, 'dreamer');
+    result = await c.request('/api/action', { token: dreamer.token, body: { type: 'dreamer', targetId: first.player.id } });
+    assert.equal(result.status, 200, result.data.error);
+    await c.reloadHandler();
+    room = await reachAbility(c, dreamer, 'luckySkill');
+    assert.equal(room.game.action.skill, 'guard');
+    assert.equal(room.game.myRole, 'dreamer');
+    assert.equal(room.game.submitted, false, 'the earlier dream choice must not consume the lucky ability');
+    assert.equal((await c.request('/api/action', { token: first.token, body: { type: 'luckySkill', targetId: first.player.id } })).status, 400);
+    result = await c.request('/api/action', { token: dreamer.token, body: { type: 'luckySkill', targetId: first.player.id } });
+    assert.equal(result.status, 200, result.data.error);
+    await c.reloadHandler();
+    const restored = (await roomFor(c, dreamer)).game;
+    assert.equal(restored.myRole, 'dreamer');
+    assert.equal(restored.action.skill, 'guard');
+    assert.equal(restored.action.selected.targetId, first.player.id);
+    const other = (await roomFor(c, first)).game;
+    assert.equal(other.privateInfo.gift, undefined);
+    assert.equal(other.myRole, 'villager');
+  });
+
+  test(`${backend} records expanded wolf roles on the correct team in final statistics and replay`, async t => {
+    const c = await setup(t, backend);
+    const { people, code } = await makeGame(c, expandedConfig);
+    c.editRoom(code, room => { room.game.phase = 'finished'; room.game.winner = 'wolf'; room.game.deadline = null; });
+    const standings = (await c.request('/api/stats', { token: people[0].token })).data.standings;
+    for (const person of people) {
+      const record = standings.find(s => s.id === person.player.id);
+      assert.ok(record, person.role);
+      assert.equal(record.wins, isWolfRole(person.role) ? 1 : 0, person.role);
+    }
+    const history = (await c.request('/api/history', { token: people[0].token })).data.history;
+    const entry = history.find(h => h.code === code);
+    assert.ok(entry);
+    const replay = (await c.request('/api/history/' + code, { token: people[0].token })).data.room;
+    for (const [role, count] of Object.entries(expandedConfig.roles)) assert.equal(replay.config.roles[role], count);
+    assert.equal(replay.game.players.filter(p => p.role).length, 14);
   });
 }

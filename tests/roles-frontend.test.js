@@ -7,7 +7,7 @@ import * as problem from '../web/problem-content.js';
 
 // Exercise actual UI event handlers and outgoing payloads at the DOM boundary.
 const source = (await readFile(new URL('../web/app.js', import.meta.url), 'utf8'))
-  .replace(/^import .*?;\n/gm, '') + '\n;globalThis.frontend = {state,render,createModal,roomView,actionPanel,skillModal,confirmSkill,historyTable,waitForConnect:()=>connectPromise};';
+  .replace(/^import .*?;\n/gm, '') + '\n;globalThis.frontend = {state,render,createModal,roomView,actionPanel,skillModal,confirmSkill,historyTable,demoAction,waitForConnect:()=>connectPromise};';
 const reply = body => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 async function frontend() {
   const elements = new Map();
@@ -484,4 +484,195 @@ test('wolves review each resolved night and the team feed by day; drafts and act
   assert.match(html,/第 1 夜[\s\S]*最终刀口：2 号 目标玩家/);
   assert.match(html,/id="draft-wolf"[\s\S]*?准备夜里再发的草稿<\/textarea>/);
   assert.match(html,/data-action="confirm"/);
+});
+
+test('all nine added roles have repeatable counters, descriptions and standard reset values', async () => {
+  const ui=await frontend();
+  const added={dreamer:'摄梦人',magician:'魔术师',demonHunter:'猎魔人',gravekeeper:'守墓人',miracleMerchant:'奇迹商人',nightmare:'噩梦之影',wolfBeauty:'狼美人',bloodMoonApostle:'血月使徒',hiddenWolf:'隐狼'};
+  ui.app.createModal();
+  const html=ui.elements.get('#modal-root').innerHTML;
+  for(const [role,name] of Object.entries(added)){
+    assert.match(html,new RegExp('aria-label="增加'+name+'"'));
+    assert.ok(html.includes(engine.ROLE_INFO[role].description));
+    await ui.click({count:role,delta:'1'});await ui.click({count:role,delta:'1'});
+    assert.equal(ui.app.state.config.roles[role],2);
+  }
+  ui.field('#other-night-seconds',{});ui.field('#witch-self-save',{});ui.field('#shuffle-seats',{});
+  await ui.click({do:'reset-config'});
+  for(const role of Object.keys(added))assert.equal(ui.app.state.config.roles[role],0);
+  assert.equal(Object.values(ui.app.state.config.roles).reduce((a,b)=>a+b,0),12);
+  await ui.click({page:'rules'});
+  for(const name of Object.values(added))assert.ok(ui.elements.get('#app').innerHTML.includes(name));
+});
+
+test('required dream and fear actions cannot be skipped, but no legal target permits a pass', async () => {
+  const ui=await frontend();
+  for(const type of ['dreamer','nightmare']){
+    const game=gameView({phase:'night',myRole:type,actionable:true,canDuel:false,canExplode:false,currentSpeakerId:null,
+      action:{type,deadline:Date.now()+30000,required:true,canSkip:false,targets:[{id:'target',seat:2,name:'目标玩家'}]}});
+    putInRoom(ui.app,game);
+    await ui.click({do:'night-actions'});
+    assert.match(ui.app.roomView(),/本技能必须选择目标/);
+    assert.doesNotMatch(ui.app.roomView(),/data-action="skip"/);
+    const before=ui.calls.length;
+    await ui.click({action:'skip'});
+    assert.equal(ui.calls.length,before);
+    await ui.click({target:'target'});await ui.click({action:'confirm'});
+    assert.deepEqual(ui.calls.at(-1).body,{type,targetId:'target',round:1,turnDeadline:game.action.deadline});
+    game.action.targets=[];game.action.canSkip=true;
+    ui.app.render();
+    assert.match(ui.app.roomView(),/data-action="skip"/);
+    await ui.click({action:'skip'});
+    assert.deepEqual(ui.calls.at(-1).body,{type,targetId:null,round:1,turnDeadline:game.action.deadline});
+  }
+});
+
+test('hidden wolf knowledge does not grant the wolf channel, history or live knife votes', async () => {
+  const ui=await frontend();
+  const game=gameView({phase:'night',phaseLabel:'狼人行动',myRole:'hiddenWolf',canDuel:false,canExplode:false,canWolfChat:false,canReadWolfChat:false,canReadWolfHistory:false,
+    players:[{id:'me',seat:1,name:'隐狼玩家',role:'hiddenWolf',alive:true},{id:'target',seat:2,name:'已知同伴',role:'wolf',alive:true}],
+    privateInfo:{roleState:{inheritedKnife:false},wolfTeammates:[{id:'target',seat:2,name:'已知同伴',role:'wolf'}],wolfHistory:[{round:1,targetId:'me',ballots:[]}],wolfVotes:[{playerId:'target',targetId:'me'}]}});
+  putInRoom(ui.app,game);
+  ui.app.state.room.messages=[{channel:'wolf',name:'已知同伴',text:'不可泄露的队内原话'}];
+  await ui.click({sidebarToggle:'tags'});
+  assert.match(tagBody(ui.app.roomView()),/你的身份：隐狼/);
+  assert.match(tagBody(ui.app.roomView()),/狼人同伴：2 号 已知同伴/);
+  assert.match(seatMarkup(ui.app.roomView(),2),/仅狼队可见：狼人/);
+  await ui.click({do:'night-actions'});
+  assert.doesNotMatch(ui.app.roomView(),/狼人队内频道|狼队行动记录|最终刀口|队内选择|不可泄露的队内原话|id="draft-wolf"/);
+  ui.callbacks.get('input')({target:{id:'draft-wolf',value:'不能发送'}});
+  const before=ui.calls.length;
+  await ui.callbacks.get('submit')({preventDefault(){},target:{id:'',dataset:{chat:'wolf'},querySelector:()=>null}});
+  assert.equal(ui.calls.length,before);
+  game.privateInfo.roleState.inheritedKnife=true;
+  game.canReadWolfChat=true;game.canReadWolfHistory=true;game.canWolfChat=true;
+  ui.app.render();
+  assert.match(ui.app.roomView(),/已接刀/);
+  assert.match(ui.app.roomView(),/狼人队内频道/);
+  assert.match(ui.app.roomView(),/狼队行动记录/);
+  game.myRole='wolf';game.players[0].role='wolf';delete game.players[1].role;
+  game.privateInfo.wolfTeammates=[];
+  ui.app.state.problemTab='description';
+  assert.doesNotMatch(seatMarkup(ui.app.roomView(),2),/seat-role/);
+});
+
+test('blood moon explosion has its own confirmation and is revoked when permission changes', async () => {
+  const ui=await frontend();
+  const game=gameView({myRole:'bloodMoonApostle',canDuel:false,canExplode:true});
+  putInRoom(ui.app,game);
+  await ui.click({sidebarToggle:'tags'});
+  assert.match(tagBody(ui.app.roomView()),/血月使徒自爆/);
+  const before=ui.calls.length;
+  await ui.click({do:'explode'});
+  assert.equal(ui.calls.length,before);
+  assert.match(ui.elements.get('#modal-root').innerHTML,/确认血月使徒自爆/);
+  assert.match(ui.elements.get('#modal-root').innerHTML,/好人阵营下一夜的技能被封印/);
+  assert.doesNotMatch(ui.elements.get('#modal-root').innerHTML,/data-skill-target|仅自爆，不带人/);
+  game.canExplode=false;
+  await ui.click({do:'confirm-skill'});
+  assert.equal(ui.calls.length,before);
+  game.canExplode=true;
+  await ui.click({do:'confirm-skill'});
+  assert.deepEqual(ui.calls.at(-1).body,{type:'explode',targetId:null});
+  assert.equal(ui.app.state.skill,null);
+});
+
+test('grave results and gift details are private, escaped and never identify the merchant', async () => {
+  const ui=await frontend();
+  const game=gameView({phase:'night',myRole:'gravekeeper',canDuel:false,canExplode:false,currentSpeakerId:null,
+    privateInfo:{graveResults:[{round:1,seat:2,name:'<script>名字</script>',team:'wolf'}],gift:{kind:'seer',used:false,receivedRound:1,merchantId:'do-not-render-merchant'},skillMessages:[{round:1,text:'仅本人可见 <img src=x>'}]}});
+  putInRoom(ui.app,game);
+  assert.doesNotMatch(ui.app.roomView(),/守墓结果|幸运儿技能 · 查验|仅本人可见/);
+  await ui.click({do:'night-actions'});
+  assert.match(ui.app.roomView(),/守墓结果：第 1 天 · 2 号 &lt;script&gt;名字&lt;\/script&gt; · 狼人/);
+  assert.match(ui.app.roomView(),/幸运儿技能 · 查验/);
+  assert.match(ui.app.roomView(),/仅本人可见 &lt;img src=x&gt;/);
+  assert.doesNotMatch(ui.app.roomView(),/<script>|<img src=x>|do-not-render-merchant/);
+  for(const hidden of ['spectator','dead','replay']){
+    ui.app.state.room.isSpectator=hidden==='spectator';
+    game.players[0].alive=hidden!=='dead';
+    ui.app.state.replay=hidden==='replay'?ui.app.state.room:null;
+    ui.app.render();
+    assert.doesNotMatch(ui.app.roomView(),/守墓结果|幸运儿技能 · 查验|仅本人可见|do-not-render-merchant/);
+  }
+});
+
+test('demo bots choose legal compound actions and preserve the current private turn deadline', async () => {
+  const ui=await frontend();
+  const targets=[{id:'a',seat:2,name:'甲'},{id:'b',seat:3,name:'乙'},{id:'c',seat:4,name:'丙'}];
+  const base={phase:'night',round:2,deadline:5000};
+  const magic=ui.app.demoAction({...base,action:{type:'magician',deadline:7000,targets}});
+  assert.equal(magic.type,'magician');assert.notEqual(magic.targetId,magic.secondTargetId);
+  assert.ok(targets.some(p=>p.id===magic.targetId));assert.ok(targets.some(p=>p.id===magic.secondTargetId));
+  assert.equal(magic.turnDeadline,7000);assert.equal(magic.round,2);
+  const merchant=ui.app.demoAction({...base,action:{type:'miracleMerchant',deadline:6000,targets,choices:['guard']}});
+  assert.equal(merchant.choice,'guard');assert.ok(targets.some(p=>p.id===merchant.targetId));
+  for(const type of ['dreamer','nightmare','demonHunter','wolfBeauty','luckySkill']){
+    const action=ui.app.demoAction({...base,action:{type,skill:'poison',targets,required:true}});
+    assert.ok(targets.some(p=>p.id===action.targetId));assert.equal(action.type,type);
+  }
+  const skipped=ui.app.demoAction({...base,action:{type:'magician',targets:targets.slice(0,1)}});
+  assert.equal(skipped.targetId,null);assert.equal(skipped.secondTargetId,null);
+  const exhausted=ui.app.demoAction({...base,action:{type:'miracleMerchant',targets:[],choices:['seer','poison','guard']}});
+  assert.equal(exhausted.targetId,null);assert.equal(exhausted.choice,'skip');
+});
+
+test('real engine views accept magician and merchant UI payloads, then preserve native and gifted turns', async () => {
+  const ui=await frontend();
+  const now=Date.now();
+  const raw=engine.createGame(Array.from({length:8},(_,i)=>({id:'p'+i,name:'玩家'+(i+1),seat:i+1})),
+    {roles:{wolf:2,villager:3,magician:1,miracleMerchant:1,seer:1},victory:'all',sheriff:false},
+    {now,random:()=>0.999999});
+  const magician=raw.players.find(p=>p.role==='magician');
+  const merchant=raw.players.find(p=>p.role==='miracleMerchant');
+  const seer=raw.players.find(p=>p.role==='seer');
+  function show(actor,type){
+    for(let i=0;i<20;i++){
+      const view=engine.viewGame(raw,actor.id);
+      if(view.action?.type===type){
+        ui.app.state.player={id:actor.id,name:actor.name};
+        putInRoom(ui.app,view);
+        return view;
+      }
+      assert.equal(raw.phase,'night','expected an action before the night ends');
+      engine.advance(raw,raw.deadline);
+    }
+    assert.fail('missing night action '+type);
+  }
+  function accept(actor){
+    const payload=ui.calls.at(-1).body;
+    assert.equal(ui.calls.at(-1).path,'/api/action?code=123456');
+    assert.doesNotThrow(()=>engine.act(raw,actor.id,payload,raw.deadline-1));
+    putInRoom(ui.app,engine.viewGame(raw,actor.id));
+    return payload;
+  }
+  show(magician,'magician');
+  await ui.click({do:'night-actions'});
+  const pair=raw.players.filter(p=>p.role==='villager').slice(0,2);
+  for(const p of pair)await ui.click({target:p.id});
+  await ui.click({action:'confirm'});
+  const swapped=accept(magician);
+  assert.deepEqual([swapped.targetId,swapped.secondTargetId],pair.map(p=>p.id));
+  assert.match(ui.app.roomView(),/已确认：交换/);
+  engine.advance(raw,raw.deadline);
+  show(merchant,'miracleMerchant');
+  await ui.click({target:seer.id});await ui.click({actionChoice:'guard'});await ui.click({action:'confirm'});
+  assert.equal(accept(merchant).choice,'guard');
+  engine.advance(raw,raw.deadline);
+  show(seer,'seer');
+  assert.equal(ui.app.state.room.game.myRole,'seer');
+  assert.match(ui.app.roomView(),/幸运儿技能 · 守护/);
+  assert.equal(ui.app.state.target,null);
+  await ui.click({target:merchant.id});await ui.click({action:'confirm'});
+  assert.equal(accept(seer).type,'seer');
+  engine.advance(raw,raw.deadline);
+  show(seer,'luckySkill');
+  assert.equal(ui.app.state.room.game.action.skill,'guard');
+  assert.equal(ui.app.state.target,null);
+  await ui.click({target:seer.id});await ui.click({action:'confirm'});
+  assert.equal(accept(seer).type,'luckySkill');
+  engine.advance(raw,raw.deadline);
+  assert.equal(seer.role,'seer');
+  assert.equal(seer.gift.used,true);
+  assert.equal(engine.viewGame(raw,seer.id).privateInfo.results.length,1);
 });

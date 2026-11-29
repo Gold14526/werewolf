@@ -1004,3 +1004,165 @@ test('server rejection leaves the target in the room and reports the reason', as
   assert.equal(ui.app.state.room.players.some(p => p.id === 'target'), true);
   assert.match(ui.elements.get('#toast').textContent, /游戏开始后不能移出成员/);
 });
+
+test('magician confirms two distinct targets, restores both, and rejects a stale or incomplete pair', async () => {
+  let ui;
+  ui=await frontend(new Map(), {respond: async (call,room)=>{
+    if(call.path!=='/api/action')return;
+    room.game.submitted=true;
+    room.game.action.selected={targetId:call.body.targetId,secondTargetId:call.body.secondTargetId};
+    ui.setServerRoom(room);
+    return reply({room});
+  }});
+  const game=gameView({phase:'night',phaseLabel:'魔术师行动',myRole:'magician',currentSpeakerId:null});
+  game.action={type:'magician',deadline:game.deadline,targets:game.players.filter(p=>p.alive),canSkip:true};
+  ui.putInRoom(game);
+  assert.doesNotMatch(ui.html(),/选择两名交换目标|确认交换/);
+  await ui.click({do:'night-actions'});
+  assert.match(ui.html(),/已选择 0 \/ 2 人/);
+  await ui.click({target:'target'});
+  assert.match(ui.html(),/已选择 1 \/ 2 人/);
+  assert.match(ui.html(),/data-action="confirm" disabled/);
+  await ui.click({action:'confirm'});
+  assert.equal(actions(ui).length,0);
+  await ui.click({target:'target'});
+  assert.match(ui.html(),/已选择 0 \/ 2 人/);
+  await ui.click({target:'target'});
+  await ui.click({target:'outside'});
+  await ui.click({target:'me'});
+  assert.equal(ui.app.state.target,'target');
+  assert.equal(ui.app.state.secondTarget,'outside');
+  assert.equal(actions(ui).length,0);
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'magician',targetId:'target',secondTargetId:'outside',round:1,turnDeadline:game.deadline});
+  assert.match(ui.html(),/已确认：交换 2 号 目标玩家 与 4 号 非候选玩家/);
+  for(const id of ['target','outside'])assert.match(ui.html(),new RegExp(`data-target="${id}" aria-pressed="true"`));
+  await ui.click({target:'target'});
+  assert.equal(ui.app.state.target,'outside');
+  await ui.app.refreshData(true);
+  assert.equal(ui.app.state.target,'outside');
+  assert.equal(ui.app.state.secondTarget,null);
+  await ui.click({target:'target'});
+  const room=json(ui.app.state.room);
+  room.game.action.targets=room.game.action.targets.filter(p=>p.id!=='outside');
+  ui.setServerRoom(room);
+  await ui.app.refreshData(true);
+  await ui.click({action:'confirm'});
+  assert.equal(actions(ui).length,1);
+  await ui.click({action:'skip'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'magician',targetId:null,secondTargetId:null,round:1,turnDeadline:game.deadline});
+  assert.match(ui.html(),/已确认：放弃行动/);
+});
+
+test('merchant requires both recipient and allowed gift choice and restores the confirmed selection', async () => {
+  let ui;
+  ui=await frontend(new Map(), {respond:async(call,room)=>{
+    if(call.path!=='/api/action')return;
+    room.game.submitted=true;
+    room.game.action.selected={targetId:call.body.targetId,choice:call.body.choice};
+    ui.setServerRoom(room);
+    return reply({room});
+  }});
+  const game=gameView({phase:'night',phaseLabel:'奇迹商人行动',myRole:'miracleMerchant',privateInfo:{roleState:{used:false}}});
+  game.action={type:'miracleMerchant',deadline:game.deadline,targets:[game.players[1]],choices:['seer','poison','guard'],canSkip:true};
+  ui.putInRoom(game);
+  await ui.click({do:'night-actions'});
+  assert.match(ui.html(),/<legend>赠送技能<\/legend>/);
+  await ui.click({target:'target'});
+  await ui.click({action:'confirm'});
+  assert.equal(actions(ui).length,0);
+  await ui.click({actionChoice:'arbitrary'});
+  assert.equal(ui.app.state.actionChoice,null);
+  await ui.click({actionChoice:'guard'});
+  assert.equal(actions(ui).length,0);
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'miracleMerchant',targetId:'target',choice:'guard',round:1,turnDeadline:game.deadline});
+  assert.match(ui.html(),/已确认：向 2 号 目标玩家 赠送守护/);
+  assert.match(ui.html(),/data-action-choice="guard" aria-pressed="true"/);
+  await ui.click({actionChoice:'seer'});
+  await ui.app.refreshData(true);
+  assert.equal(ui.app.state.actionChoice,'seer');
+  await ui.click({action:'confirm'});
+  assert.equal(actions(ui).at(-1).body.choice,'seer');
+  await ui.click({action:'skip'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'miracleMerchant',targetId:null,choice:'skip',round:1,turnDeadline:game.deadline});
+  assert.equal(ui.app.state.target,null);
+  assert.match(ui.html(),/赠送机会：尚未使用/);
+  assert.match(ui.html(),/已确认：放弃行动/);
+});
+
+test('lucky skills keep the original identity, use their own turn, and can be retained', async () => {
+  const ui=await frontend();
+  const game=gameView({phase:'night',phaseLabel:'预言家行动',myRole:'seer',privateInfo:{gift:{kind:'guard',used:false,receivedRound:1}},currentSpeakerId:null});
+  game.action={type:'seer',deadline:game.deadline,targets:[game.players[1]]};
+  ui.putInRoom(game);
+  await ui.click({sidebarToggle:'tags'});
+  assert.match(tagsSection(ui.html()),/你的身份：预言家/);
+  assert.match(tagsSection(ui.html()),/幸运儿技能 · 守护/);
+  await ui.click({do:'night-actions'});
+  await ui.click({target:'target'});
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'seer',targetId:'target',round:1,turnDeadline:game.deadline});
+  const giftGame=json(game);
+  giftGame.phaseLabel='幸运儿技能';
+  giftGame.deadline+=30000;
+  giftGame.action={type:'luckySkill',skill:'guard',deadline:giftGame.deadline,targets:giftGame.players.filter(p=>p.alive),canSkip:true};
+  ui.putInRoom(giftGame);
+  assert.equal(ui.app.state.target,null);
+  assert.match(ui.html(),/幸运儿技能 · 守护 · 选择目标/);
+  await ui.click({action:'skip'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'luckySkill',targetId:null,round:1,turnDeadline:giftGame.deadline});
+  await ui.click({target:'me'});
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'luckySkill',targetId:'me',round:1,turnDeadline:giftGame.deadline});
+  assert.equal(ui.app.state.room.game.myRole,'seer');
+  assert.match(tagsSection(ui.html()),/你的身份：预言家/);
+  for(const kind of ['seer','poison']){
+    giftGame.privateInfo.gift.kind=kind;
+    giftGame.action.skill=kind;
+    giftGame.action.selected={targetId:'target'};
+    giftGame.submitted=true;
+    ui.putInRoom(giftGame);
+    assert.equal(ui.app.state.target,'target');
+    assert.match(ui.html(),new RegExp('已确认：对 2 号 目标玩家 使用幸运儿'+(kind==='seer'?'查验':'毒药')));
+  }
+});
+
+test('a changed night, room, or current ability clears every part of a compound draft', async () => {
+  const ui=await frontend();
+  const game=gameView({phase:'night',myRole:'magician',currentSpeakerId:null});
+  game.action={type:'magician',deadline:game.deadline,targets:game.players.filter(p=>p.alive)};
+  ui.putInRoom(game);
+  await ui.click({do:'night-actions'});
+  for(const change of ['deadline','room','ability']){
+    await ui.click({target:'me'});await ui.click({target:'target'});
+    assert.ok(ui.app.state.target&&ui.app.state.secondTarget);
+    const room=json(ui.app.state.room);
+    if(change==='deadline'){room.game.action.deadline+=30000;room.game.round++;}
+    if(change==='room')room.code='654321';
+    if(change==='ability'){room.game.action.type='luckySkill';room.game.action.skill='poison';}
+    ui.setServerRoom(room);
+    await ui.app.refreshData(true);
+    assert.equal(ui.app.state.target,null);
+    assert.equal(ui.app.state.secondTarget,null);
+    assert.equal(ui.app.state.actionChoice,null);
+    await ui.click({action:'confirm'});
+    assert.equal(actions(ui).length,0);
+  }
+});
+
+test('nightmare and blood moon blocks hide target controls and the witch victim and stop stale submissions', async () => {
+  const ui=await frontend();
+  for(const reason of ['受到噩梦之影恐惧，今夜不能行动。','血月封印生效，今夜不能发动好人技能。']){
+    const game=gameView({phase:'night',phaseLabel:'女巫行动',myRole:'witch',privateInfo:{blockedReason:reason,potions:{save:true,poison:true},nightVictim:{id:'target',seat:2,name:'目标玩家'}}});
+    game.action={type:'witch',deadline:game.deadline,targets:game.players,choices:['save','poison','skip']};
+    ui.putInRoom(game);
+    await ui.click({do:'night-actions'});
+    await ui.click({sidebarToggle:'tags'});
+    assert.match(ui.html(),new RegExp(reason));
+    assert.doesNotMatch(ui.html(),/data-target=|data-action="(?:confirm|save|poison|skip)"|今夜被刀|今夜被袭击/);
+    ui.app.state.target='target';
+    for(const action of ['save','poison','skip'])await ui.click({action});
+    assert.equal(actions(ui).length,0);
+  }
+});
