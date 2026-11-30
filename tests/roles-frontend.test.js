@@ -51,6 +51,11 @@ function putInRoom(app, game) {
   app.state.page = 'room';
   app.render();
 }
+function finishQuietStage(game){
+  if(['discussion','lastwords','sheriff_speech'].includes(game.phase)){
+    engine.act(game,game.currentSpeakerId,{type:'pass',turnDeadline:game.deadline},Math.min(game.deadline,game.inactivityDeadline??Infinity)-1);
+  }else engine.advance(game,game.deadline);
+}
 
 test('room creation saves a city game with zero villagers, two of each special wolf, and resets to standard', async () => {
   const ui = await frontend();
@@ -442,6 +447,124 @@ test('a restored concurrent night shows a separate public countdown for each ope
     for(const stage of nightStages)assert.ok(html.includes(stage.label+' <strong class="timer" data-deadline="'+stage.deadline+'"'));
     assert.doesNotMatch(html,/data-target=|已确认：/);
   }
+});
+
+test('real grouped night stages share one complete title and timer while each viewer sees only their own skill',async()=>{
+  const ui=await frontend();
+  const roles={wolf:2,villager:4,dreamer:1,guard:1,wolfBeauty:1,seer:1,witch:1,demonHunter:1,gravekeeper:1};
+  const raw=engine.createGame(Array.from({length:Object.values(roles).reduce((sum,count)=>sum+count,0)},(_,i)=>({id:'p'+i,name:'玩家'+(i+1),seat:i+1})),
+    {roles,victory:'all',sheriff:false},{now:Date.now(),random:()=>0.999999});
+  const inspect=(types,names)=>{
+    const label=names.map(name=>name+'行动').join('·');
+    const viewers=[...types.map(type=>raw.players.find(p=>p.role===type)),raw.players.find(p=>p.role==='wolf'),raw.players.find(p=>p.role==='villager'),null];
+    for(const actor of viewers){
+      const view=engine.viewGame(raw,actor?.id??null);
+      assert.deepEqual(view.nightStages.map(stage=>stage.type),types);
+      assert.equal(view.phaseLabel,label);
+      assert.ok(view.nightStages.every(stage=>stage.deadline===view.deadline));
+      ui.app.state.player=actor?{id:actor.id,name:actor.name}:{id:'observer',name:'观战者'};
+      putInRoom(ui.app,view);ui.app.state.room.isSpectator=!actor;
+      for(const tab of ['description','submit']){
+        ui.app.state.problemTab=tab;ui.app.state.submitTab='file';
+        const html=ui.app.roomView();
+        assert.ok(html.includes(label));
+        assert.equal((html.match(/data-deadline="/g)||[]).length,1);
+        assert.ok(html.includes(label+' <strong class="timer" data-deadline="'+view.deadline+'"'));
+        if(tab==='submit'&&view.action){
+          assert.equal(view.action.type,actor.role);
+          assert.match(html,new RegExp('<strong>'+engine.ROLE_INFO[actor.role].name+'行动 · 选择目标</strong>'));
+          assert.match(html,/data-target=/);
+          for(const other of types.filter(type=>type!==actor.role))assert.ok(!html.includes('<strong>'+engine.ROLE_INFO[other].name+'行动 · 选择目标</strong>'));
+        }else assert.doesNotMatch(html,/data-target=|已确认：/);
+      }
+    }
+  };
+  inspect(['dreamer','guard'],['摄梦人','守卫']);
+  engine.advance(raw,raw.deadline);
+  assert.deepEqual(engine.viewGame(raw,null).nightStages.map(stage=>stage.type),['wolf']);
+  assert.equal(engine.viewGame(raw,null).phaseLabel,'狼人行动');
+  engine.advance(raw,raw.deadline);
+  inspect(['wolfBeauty','seer','witch'],['狼美人','预言家','女巫']);
+  for(let steps=0;!(raw.round===2&&engine.viewGame(raw,null).nightStages.some(stage=>stage.type==='demonHunter'));steps++){
+    assert.ok(steps<50,'second-night post-wolf group must be reached');
+    assert.notEqual(raw.phase,'finished');
+    finishQuietStage(raw);
+  }
+  inspect(['wolfBeauty','seer','witch','demonHunter','gravekeeper'],['狼美人','预言家','女巫','猎魔人','守墓人']);
+});
+
+test('real shared windows keep confirmations private and reject a UI payload after its own window or night expires',async()=>{
+  const ui=await frontend();
+  const raw=engine.createGame(Array.from({length:8},(_,i)=>({id:'p'+i,name:'玩家'+(i+1),seat:i+1})),
+    {roles:{wolf:2,villager:2,dreamer:1,guard:1,seer:1,witch:1},victory:'all',sheriff:false},{now:Date.now(),random:()=>0.999999});
+  const dreamer=raw.players.find(p=>p.role==='dreamer'),guard=raw.players.find(p=>p.role==='guard');
+  const target=raw.players.find(p=>p.role==='villager'),seer=raw.players.find(p=>p.role==='seer'),witch=raw.players.find(p=>p.role==='witch');
+  const show=actor=>{
+    ui.app.state.player={id:actor.id,name:actor.name};
+    putInRoom(ui.app,engine.viewGame(raw,actor.id));
+    ui.app.state.problemTab='submit';ui.app.state.submitTab='file';
+  };
+  const confirm=async(actor,targetId)=>{
+    show(actor);await ui.click({target:targetId});await ui.click({action:'confirm'});
+    const payload=ui.calls.at(-1).body;
+    assert.deepEqual(payload,{type:actor.role,targetId,round:raw.round,turnDeadline:raw.deadline});
+    engine.act(raw,actor.id,payload,raw.deadline-1);
+    return payload;
+  };
+  const deadline=raw.deadline;
+  const dreamPayload=await confirm(dreamer,target.id);
+  show(dreamer);assert.match(ui.app.roomView(),/已确认：摄梦/);
+  show(guard);
+  assert.equal(ui.app.state.target,null);
+  assert.equal(ui.app.state.room.game.submitted,false);
+  assert.doesNotMatch(ui.app.roomView(),/已确认：摄梦/);
+  const guardPayload=await confirm(guard,guard.id);
+  assert.equal(raw.deadline,deadline,'confirming all skills must retain the shared timer');
+  show(dreamer);assert.equal(ui.app.state.target,target.id);
+  assert.doesNotMatch(ui.app.roomView(),/已确认：守护/);
+  engine.advance(raw,deadline);
+  assert.throws(()=>engine.act(raw,dreamer.id,dreamPayload,raw.deadline-1),/当前不是该行动阶段/);
+  assert.throws(()=>engine.act(raw,guard.id,guardPayload,raw.deadline-1),/当前不是该行动阶段/);
+  engine.advance(raw,raw.deadline);
+  assert.equal(engine.viewGame(raw,seer.id).phaseLabel,'预言家行动·女巫行动');
+  await confirm(seer,raw.players.find(p=>p.role==='wolf').id);
+  show(seer);assert.match(ui.app.roomView(),/已确认：查验/);
+  show(witch);
+  assert.equal(ui.app.state.room.game.action.type,'witch');
+  assert.equal(ui.app.state.room.game.submitted,false);
+  assert.equal(ui.app.state.target,null);
+  assert.doesNotMatch(ui.app.roomView(),/已确认：查验/);
+  assert.equal(ui.app.state.room.game.privateInfo.results,undefined);
+  for(let steps=0;raw.round!==2;steps++){
+    assert.ok(steps<40,'the next night must be reached');
+    assert.notEqual(raw.phase,'finished');
+    finishQuietStage(raw);
+  }
+  show(dreamer);
+  assert.equal(ui.app.state.room.game.action.type,'dreamer');
+  assert.equal(ui.app.state.target,null);
+  const calls=ui.calls.length;
+  await ui.click({action:'confirm'});
+  assert.equal(ui.calls.length,calls,'an expired draft must not be silently reused');
+  assert.throws(()=>engine.act(raw,dreamer.id,dreamPayload,raw.deadline-1),/本夜已结束/);
+  assert.throws(()=>engine.act(raw,dreamer.id,{...dreamPayload,round:raw.round},raw.deadline-1),/行动时间已变更/);
+});
+
+test('night rules explain the shared groups and retain the separate wolf self-explosion rule',async()=>{
+  const ui=await frontend();
+  await ui.click({page:'rules'});
+  const html=ui.elements.get('#app').innerHTML;
+  const night=html.match(/<li><strong>天黑：<\/strong>([\s\S]*?)<\/li>/)?.[1];
+  const wolf=html.match(/<li><strong>狼人：<\/strong>([\s\S]*?)<\/li>/)?.[1];
+  const hunter=html.match(/<li><strong>猎人：<\/strong>([\s\S]*?)<\/li>/)?.[1];
+  assert.match(night,/摄梦人·守卫 → 狼人 → 狼美人·预言家·女巫·猎魔人·守墓人 → 幸运儿/);
+  assert.match(night,/同一时段共用倒计时/);
+  assert.match(night,/狼人独占时段/);
+  assert.match(night,/猎魔人与守墓人从第二夜开始/);
+  assert.match(wolf,/狼人自爆：/);
+  assert.match(wolf,/狼美人和隐狼不能自爆/);
+  assert.match(hunter,/被袭击或放逐后可开枪带走一人/);
+  assert.doesNotMatch(hunter,/自爆/);
 });
 
 test('wolves review each resolved night and the team feed by day; drafts and actions resume at night',async()=>{

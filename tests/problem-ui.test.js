@@ -1104,12 +1104,12 @@ test('lucky skills keep the original identity, use their own turn, and can be re
   await ui.click({action:'confirm'});
   assert.deepEqual(actions(ui).at(-1).body,{type:'seer',targetId:'target',round:1,turnDeadline:game.deadline});
   const giftGame=json(game);
-  giftGame.phaseLabel='幸运儿技能';
+  giftGame.phaseLabel='幸运儿行动';
   giftGame.deadline+=30000;
   giftGame.action={type:'luckySkill',skill:'guard',deadline:giftGame.deadline,targets:giftGame.players.filter(p=>p.alive),canSkip:true};
   ui.putInRoom(giftGame);
   assert.equal(ui.app.state.target,null);
-  assert.match(ui.html(),/幸运儿技能 · 守护 · 选择目标/);
+  assert.match(ui.html(),/幸运儿行动 · 守护 · 选择目标/);
   await ui.click({action:'skip'});
   assert.deepEqual(actions(ui).at(-1).body,{type:'luckySkill',targetId:null,round:1,turnDeadline:giftGame.deadline});
   await ui.click({target:'me'});
@@ -1126,6 +1126,43 @@ test('lucky skills keep the original identity, use their own turn, and can be re
     assert.equal(ui.app.state.target,'target');
     assert.match(ui.html(),new RegExp('已确认：对 2 号 目标玩家 使用幸运儿'+(kind==='seer'?'查验':'毒药')));
   }
+});
+
+test('a legacy parallel window keeps the current private draft when another role expires, then clears it when its own window closes',async()=>{
+  const ui=await frontend();
+  const firstDeadline=Date.now()+30000,ownDeadline=firstDeadline+45000;
+  const game=gameView({phase:'night',phaseLabel:'守卫行动·狼人行动',myRole:'wolf',deadline:firstDeadline,currentSpeakerId:null,submitted:true});
+  game.nightStages=[{type:'guard',label:'守卫行动',deadline:firstDeadline},{type:'wolf',label:'狼人行动',deadline:ownDeadline}];
+  game.action={type:'wolf',deadline:ownDeadline,targets:game.players.filter(p=>p.alive),selected:{targetId:'target'}};
+  ui.putInRoom(game);
+  await ui.click({do:'night-actions'});
+  assert.equal((ui.html().match(/data-deadline="/g)||[]).length,2);
+  await ui.click({target:'outside'});
+  assert.equal(ui.app.state.target,'outside');
+  assert.equal(actions(ui).length,0);
+  const room=json(ui.app.state.room);
+  room.game.deadline=ownDeadline;room.game.phaseLabel='狼人行动';
+  room.game.nightStages=[room.game.nightStages[1]];
+  ui.setServerRoom(room);
+  await ui.app.refreshData(true);
+  assert.equal(ui.app.state.target,'outside');
+  assert.match(ui.html(),/data-target="outside" aria-pressed="true"/);
+  assert.match(ui.html(),/已确认：袭击 2 号 目标玩家/);
+  assert.equal((ui.html().match(/data-deadline="/g)||[]).length,1);
+  assert.ok(ui.html().includes('data-deadline="'+ownDeadline+'"'));
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'wolf',targetId:'outside',round:1,turnDeadline:ownDeadline});
+  room.game.deadline=ownDeadline+30000;room.game.phaseLabel='预言家行动·女巫行动';
+  room.game.nightStages=[{type:'seer',label:'预言家行动',deadline:room.game.deadline},{type:'witch',label:'女巫行动',deadline:room.game.deadline}];
+  room.game.action=null;room.game.actionable=false;room.game.submitted=false;
+  ui.setServerRoom(room);
+  await ui.app.refreshData(true);
+  assert.equal(ui.app.state.target,null);
+  assert.doesNotMatch(ui.html(),/data-target=|已确认：/);
+  assert.equal((ui.html().match(/data-deadline="/g)||[]).length,1);
+  const sent=actions(ui).length;
+  await ui.click({action:'confirm'});
+  assert.equal(actions(ui).length,sent);
 });
 
 test('a changed night, room, or current ability clears every part of a compound draft', async () => {

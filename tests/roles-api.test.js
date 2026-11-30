@@ -450,15 +450,23 @@ for (const backend of ['node', 'cloud']) {
     await Promise.all([act(wolves[0], villagers[1]), act(wolves[1], villagers[0])]);
     const wolf = await act(wolves[0], villagers[0]);
     c.setNow(wolf.action.deadline);
-    await Promise.all([act(seers[0], wolves[0]), act(seers[1], wolves[1])]);
+    await Promise.all([act(seers[0], wolves[0]), act(seers[1], wolves[1]),
+      act(witches[0], villagers[0], 'poison'), act(witches[1], null, 'skip')]);
     await act(seers[0], villagers[0]);
+    await Promise.all([act(witches[0], villagers[0], 'save'), act(witches[1], villagers[1], 'poison')]);
     await c.reloadHandler();
     const first = await read(seers[0]), second = await read(seers[1]);
     assert.equal(first.action.selected.targetId, villagers[0].player.id);
     assert.equal(second.action.selected.targetId, wolves[1].player.id);
-    c.setNow(first.action.deadline);
-
-    for (const witch of witches) assert.equal((await read(witch)).privateInfo.nightVictim.id, villagers[0].player.id);
+    assert.deepEqual(first.privateInfo.results, [], 'a submitted check is still private and unresolved before the shared deadline');
+    assert.deepEqual(second.privateInfo.results, []);
+    for (const [witch, choice, target] of [[witches[0], 'save', villagers[0]], [witches[1], 'poison', villagers[1]]]) {
+      const view = await read(witch);
+      assert.equal(view.privateInfo.nightVictim.id, villagers[0].player.id);
+      assert.deepEqual(view.action.selected, { targetId: target.player.id, choice });
+      assert.equal(view.action.deadline, first.action.deadline);
+      assert.deepEqual(view.privateInfo.potions, { save: true, poison: true });
+    }
     const seerResult = async () => {
       for (const [person, target, team] of [[seers[0], villagers[0], 'good'], [seers[1], wolves[1], 'wolf']]) {
         const view = await read(person);
@@ -466,10 +474,7 @@ for (const backend of ['node', 'cloud']) {
         assert.equal(view.privateInfo.potions, undefined);
       }
     };
-    await seerResult();
-    await Promise.all([act(witches[0], villagers[0], 'poison'), act(witches[1], null, 'skip')]);
-    const [saving] = await Promise.all([act(witches[0], villagers[0], 'save'), act(witches[1], villagers[1], 'poison')]);
-    c.setNow(saving.action.deadline);
+    c.setNow(first.action.deadline);
     const dawn = await read(villagers[0]);
     assert.notEqual(dawn.phase, 'night');
     assert.equal(dawn.players.find(p => p.id === villagers[0].player.id).alive, true);
@@ -703,11 +708,14 @@ for (const backend of ['node', 'cloud']) {
       return res.data.room;
     };
     let deadline = 1_800_000_000_000;
-    for (const [type, label, seconds, target] of [
-      ['guard', '守卫行动', 40, role('seer')], ['wolf', '狼人行动', 75, villager],
-      ['seer', '预言家行动', 40, role('wolf')], ['witch', '女巫行动', 40, villager],
+    const labels = { guard: '守卫行动', wolf: '狼人行动', seer: '预言家行动', witch: '女巫行动' };
+    for (const [actions, seconds] of [
+      [[['guard', role('seer')]], 40], [[['wolf', villager]], 75],
+      [[['seer', role('wolf')], ['witch', villager]], 40],
     ]) {
       deadline += seconds * 1000;
+      const types = actions.map(([type]) => type);
+      const label = types.map(type => labels[type]).join('·');
       const peopleAndVisitor = [...people, visitor];
       const rooms = await Promise.all(peopleAndVisitor.map(read));
       for (const [i, room] of rooms.entries()) {
@@ -715,10 +723,10 @@ for (const backend of ['node', 'cloud']) {
         assert.equal(game.phase, 'night');
         assert.equal(game.phaseLabel, label);
         assert.equal(game.deadline, deadline);
-        assert.deepEqual(game.nightStages, [{ type, label, deadline }]);
-        assert.equal(game.actionable, person.role === type);
-        if (person.role === type) {
-          assert.equal(game.action.type, type);
+        assert.deepEqual(game.nightStages, types.map(type => ({ type, label: labels[type], deadline })));
+        assert.equal(game.actionable, types.includes(person.role));
+        if (types.includes(person.role)) {
+          assert.equal(game.action.type, person.role);
           assert.equal(game.action.deadline, deadline);
         } else assert.equal(game.action, null);
         if (person === visitor || person === eliminated) {
@@ -731,22 +739,32 @@ for (const backend of ['node', 'cloud']) {
           assert.equal(room.messages.some(m => m.channel === 'wolf'), false);
           assert.equal(game.privateInfo.wolfVotes, undefined);
         }
-        if (type === 'witch' && person.role === 'witch') assert.equal(game.privateInfo.nightVictim.id, villager.player.id);
+        if (types.includes('witch') && person.role === 'witch') assert.equal(game.privateInfo.nightVictim.id, villager.player.id);
         else assert.equal(game.privateInfo.nightVictim, undefined);
         if (person.role !== 'seer') assert.equal(game.privateInfo.results, undefined);
       }
-      const body = { type, targetId: target.player.id, turnDeadline: deadline, round: 1 };
-      if (type === 'witch') body.choice = 'save';
-      for (const person of [visitor, eliminated, villager]) {
-        const rejected = await c.request('/api/action?code=' + code, { token: person.token, body });
-        assert.ok(rejected.status >= 400, 'knowing the current role must not permit its action');
+      for (const [type, target] of actions) {
+        const body = { type, targetId: target.player.id, turnDeadline: deadline, round: 1 };
+        if (type === 'witch') body.choice = 'save';
+        for (const person of [visitor, eliminated, villager]) {
+          const rejected = await c.request('/api/action?code=' + code, { token: person.token, body });
+          assert.ok(rejected.status >= 400, 'knowing the current group must not permit another role action');
+        }
+        if (type === 'wolf') {
+          const chat = await c.request('/api/chat', { token: role(type).token, body: { channel: 'wolf', text: '刀口保密' } });
+          assert.equal(chat.status, 200);
+        }
+        const chosen = await c.request('/api/action', { token: role(type).token, body });
+        assert.equal(chosen.status, 200, chosen.data.error);
+        assert.equal(chosen.data.room.game.action.type, type);
       }
-      if (type === 'wolf') {
-        const chat = await c.request('/api/chat', { token: role(type).token, body: { channel: 'wolf', text: '刀口保密' } });
-        assert.equal(chat.status, 200);
+      if (types.includes('seer')) {
+        const seer = (await read(role('seer'))).game, witch = (await read(role('witch'))).game;
+        assert.equal(seer.action.selected.targetId, role('wolf').player.id);
+        assert.equal(witch.action.selected.targetId, villager.player.id);
+        assert.deepEqual(seer.privateInfo.results, []);
+        assert.deepEqual(witch.privateInfo.potions, { save: true, poison: true });
       }
-      const chosen = await c.request('/api/action', { token: role(type).token, body });
-      assert.equal(chosen.status, 200, chosen.data.error);
       const observer = await read(visitor);
       assert.equal(observer.game.deadline, deadline);
       assert.equal(observer.game.action, null);
@@ -880,7 +898,7 @@ for (const backend of ['node', 'cloud']) {
       assert.equal(response.status, 200, response.data.error);
     };
     let g = views[0].game;
-    for (const label of ['守卫行动', '狼人行动', '预言家行动', '女巫行动']) {
+    for (const label of ['守卫行动', '狼人行动', '预言家行动·女巫行动']) {
       assert.equal(g.phaseLabel, label);
       if (label === '狼人行动') await post(wolf, { type: 'wolf', targetId: victim.player.id });
       c.setNow(g.deadline);

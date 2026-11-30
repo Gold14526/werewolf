@@ -26,11 +26,19 @@ function night(g, onAction = () => {}) {
   let windows = 0;
   while (g.phase === 'night') {
     assert(++windows < 40, 'night must converge');
+    const deadline = g.deadline;
+    const stages = viewGame(g, null).nightStages;
+    assert(stages.length > 0 && stages.every(s => s.deadline === deadline));
     for (const actor of g.players) {
       const action = view(g, actor).action;
-      if (action) onAction(actor, action);
+      if (action) {
+        assert(stages.some(s => s.type === action.type), 'only the current group can act');
+        onAction(actor, action);
+        assert.equal(g.phase, 'night', 'submitting an action must not close a shared window');
+        assert.equal(g.deadline, deadline, 'all actors retain the full shared window');
+      }
     }
-    advance(g, g.deadline);
+    advance(g, deadline);
   }
 }
 
@@ -169,15 +177,16 @@ test('magician redirects attack and poison once while seer results keep the sele
     if (a.type === 'seer') choose(g, p, victim);
     if (a.type === 'witch') {
       observed = true;
-      const result = view(g, seer).privateInfo.results.at(-1);
-      assert.equal(result.id, victim.id);
-      assert.equal(result.seat, victim.seat);
-      assert.equal(result.team, 'wolf');
+      assert.deepEqual(view(g, seer).privateInfo.results, [], 'shared-window investigations resolve at the deadline');
       assert.equal(view(g, p).privateInfo.nightVictim.id, victim.id);
       choose(g, p, wolf, { choice: 'poison' });
     }
   });
   assert(observed);
+  const result = view(g, seer).privateInfo.results.at(-1);
+  assert.equal(result.id, victim.id);
+  assert.equal(result.seat, victim.seat);
+  assert.equal(result.team, 'wolf');
   out(g, wolf, victim);
   assert(survivor.alive);
   assert.equal(publicSeat(g, seer).role, undefined);
@@ -608,4 +617,134 @@ test('failed demon hunting is self-directed damage that dream protection may abs
     assert.equal(demon.alive, protectedHunter);
     assert(target.alive);
   }
+});
+
+test('parallel seers and witches keep independent revisable choices and resolve only at their common deadline', () => {
+  for (const witchesFirst of [false, true]) {
+    const g = game({ wolf: 2, seer: 2, witch: 2, villager: 3 });
+    const [wolf, survivingWolf] = members(g, 'wolf'), [seer, secondSeer] = members(g, 'seer');
+    const [witch, secondWitch] = members(g, 'witch'), [victim, other] = members(g, 'villager');
+    for (const p of members(g, 'wolf')) choose(g, p, victim);
+    advance(g, g.deadline);
+    const deadline = g.deadline;
+    assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['seer', 'witch']);
+    for (const p of [...members(g, 'seer'), ...members(g, 'witch')]) assert.equal(view(g, p).action.deadline, deadline);
+    const seerChoices = () => {
+      choose(g, seer, other);
+      choose(g, secondSeer, other);
+      choose(g, seer, wolf);
+    };
+    const witchChoices = () => {
+      choose(g, witch, other, { choice: 'poison' });
+      choose(g, secondWitch, victim, { choice: 'save' });
+      choose(g, witch, wolf, { choice: 'poison' });
+    };
+    for (const submit of witchesFirst ? [witchChoices, seerChoices] : [seerChoices, witchChoices]) submit();
+    assert.deepEqual(view(g, seer).action.selected, { targetId: wolf.id });
+    assert.deepEqual(view(g, secondSeer).action.selected, { targetId: other.id });
+    assert.deepEqual(view(g, witch).action.selected, { targetId: wolf.id, choice: 'poison' });
+    assert.deepEqual(view(g, secondWitch).action.selected, { targetId: victim.id, choice: 'save' });
+    advance(g, deadline - 1);
+    assert.equal(g.deadline, deadline);
+    for (const p of members(g, 'seer')) assert.deepEqual(view(g, p).privateInfo.results, []);
+    for (const p of members(g, 'witch')) assert.deepEqual(view(g, p).privateInfo.potions, { save: true, poison: true });
+    assert(g.players.every(p => p.alive));
+    advance(g, deadline);
+    assert.deepEqual(view(g, seer).privateInfo.results.map(r => [r.id, r.team]), [[wolf.id, 'wolf']]);
+    assert.deepEqual(view(g, secondSeer).privateInfo.results.map(r => [r.id, r.team]), [[other.id, 'good']]);
+    assert.deepEqual(view(g, witch).privateInfo.potions, { save: true, poison: false });
+    assert.deepEqual(view(g, secondWitch).privateInfo.potions, { save: false, poison: true });
+    out(g, wolf);
+    assert(victim.alive && other.alive && survivingWolf.alive);
+    assert.deepEqual(viewGame(g, null).privateInfo, {});
+  }
+});
+
+test('a beauty can finish charming while poisoned and hunted in the same group, with deaths deferred until the final night window', () => {
+  const g = game({ wolf: 1, wolfBeauty: 1, witch: 1, demonHunter: 1, hunter: 1,
+    miracleMerchant: 1, seer: 1, gravekeeper: 1, villager: 3 });
+  const beauty = member(g, 'wolfBeauty'), witch = member(g, 'witch'), demon = member(g, 'demonHunter'), hunter = member(g, 'hunter');
+  night(g);
+  nextNight(g);
+  toAction(g, witch, 'witch');
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['wolfBeauty', 'seer', 'witch', 'demonHunter', 'gravekeeper']);
+  const deadline = g.deadline;
+  choose(g, witch, beauty, { choice: 'poison' });
+  choose(g, demon, beauty);
+  choose(g, beauty, hunter);
+  assert.equal(view(g, beauty).action.deadline, deadline);
+  assert.equal(view(g, demon).action.deadline, deadline);
+  advance(g, deadline - 1);
+  assert(beauty.alive && hunter.alive);
+  advance(g, deadline);
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['luckySkill']);
+  assert(beauty.alive && hunter.alive, 'registering poison and hunt does not eliminate the beauty before night resolution');
+  assert.deepEqual(g.pendingHunters, []);
+  advance(g, g.deadline);
+  out(g, beauty, hunter);
+  assert(demon.alive && witch.alive && member(g, 'wolf').alive);
+  assert.deepEqual(g.pendingHunters, [], 'charm still suppresses the hunter gun');
+  assert.deepEqual([...g.night.publicDeathSeats].sort((a, b) => a - b), [beauty.seat, hunter.seat].sort((a, b) => a - b));
+});
+
+test('the merchant gift is known before dreamer and guard share their full pre-wolf window', () => {
+  const g = game({ wolf: 1, miracleMerchant: 1, dreamer: 1, guard: 1, seer: 1, villager: 3 }, { otherNightSeconds: 40 });
+  const merchant = member(g, 'miracleMerchant'), dreamer = member(g, 'dreamer'), guard = member(g, 'guard');
+  const [first, second] = members(g, 'villager');
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['miracleMerchant']);
+  choose(g, merchant, guard, { choice: 'guard' });
+  assert.equal(view(g, guard).privateInfo.gift, undefined);
+  assert.equal(view(g, guard).action, null);
+  assert.equal(view(g, dreamer).action, null);
+  const merchantDeadline = g.deadline;
+  advance(g, merchantDeadline);
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['dreamer', 'guard']);
+  assert.deepEqual(view(g, guard).privateInfo.gift, { kind: 'guard', used: false, receivedRound: 1 });
+  assert.equal(g.deadline, merchantDeadline + g.config.otherNightSeconds * 1000);
+  assert.equal(view(g, dreamer).action.deadline, view(g, guard).action.deadline);
+  choose(g, guard, first);
+  choose(g, dreamer, second);
+  assert.deepEqual(view(g, guard).action.selected, { targetId: first.id });
+  assert.deepEqual(view(g, dreamer).action.selected, { targetId: second.id });
+  assert.equal(view(g, member(g, 'wolf')).action, null);
+  assert.equal(view(g, member(g, 'seer')).action, null);
+  advance(g, g.deadline);
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['wolf']);
+  assert.equal(view(g, guard).action, null, 'the lucky guard must not intrude on the wolf window');
+});
+
+test('native results unlock a fresh full lucky window without reusing the native choice or deadline', () => {
+  const g = game({ wolf: 2, miracleMerchant: 1, seer: 1, witch: 1, villager: 3 }, { otherNightSeconds: 40 });
+  const seer = member(g, 'seer'), witch = member(g, 'witch'), wolf = member(g, 'wolf'), victim = member(g, 'villager');
+  choose(g, member(g, 'miracleMerchant'), seer, { choice: 'poison' });
+  advance(g, g.deadline);
+  for (const p of members(g, 'wolf')) choose(g, p, victim);
+  advance(g, g.deadline);
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['seer', 'witch']);
+  const nativeDeadline = g.deadline;
+  choose(g, seer, wolf);
+  choose(g, witch, victim, { choice: 'save' });
+  assert.deepEqual(view(g, seer).privateInfo.results, []);
+  assert.throws(() => act(g, seer.id, { type: 'luckySkill', targetId: wolf.id }, nativeDeadline - 1));
+  advance(g, nativeDeadline);
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['luckySkill']);
+  const lucky = view(g, seer);
+  assert.equal(g.deadline, nativeDeadline + g.config.otherNightSeconds * 1000);
+  assert.equal(lucky.action.deadline, g.deadline);
+  assert.equal(lucky.action.type, 'luckySkill');
+  assert.equal(lucky.action.skill, 'poison');
+  assert.equal(lucky.action.selected, undefined);
+  assert.equal(lucky.submitted, false);
+  assert.deepEqual(lucky.privateInfo.results.map(r => [r.id, r.team]), [[wolf.id, 'wolf']]);
+  assert.equal(lucky.privateInfo.gift.used, false);
+  assert.equal(view(g, witch).action, null);
+  assert.throws(() => choose(g, seer, wolf, { turnDeadline: nativeDeadline }), /时间/);
+  choose(g, seer, wolf);
+  advance(g, g.deadline - 1);
+  assert.equal(view(g, seer).privateInfo.gift.used, false);
+  assert(wolf.alive && victim.alive);
+  advance(g, g.deadline);
+  assert.equal(view(g, seer).privateInfo.gift.used, true);
+  out(g, wolf);
+  assert(victim.alive, 'the native antidote remains effective after the lucky action');
 });
