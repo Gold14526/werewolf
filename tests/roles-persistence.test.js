@@ -360,6 +360,7 @@ test('Postgres reopens a legacy parallel night with public intervals and the ori
   const store = await diskStore(t);
   const g = game({ roles: { wolf: 1, guard: 1, seer: 1, witch: 1, villager: 2 }, victory: 'all', nightSeconds: 75 });
   delete g.night.sequential;
+  delete g.night.scheduleVersion;
   g.night.windows = [
     { role: 'guard', offset: 0 }, { role: 'seer', offset: 0 },
     { role: 'wolf', offset: 45_000 }, { role: 'witch', offset: 75_000 },
@@ -458,5 +459,53 @@ test('Postgres restart preserves compound night actions, granted abilities and p
   assert.equal(luckyView.submitted, true);
   advance(g, g.deadline);
   assert.notEqual(g.phase, 'night');
+  assert.ok(g.players.every(p => p.alive));
+});
+
+test('Postgres restart preserves both grouped night windows, their independent choices and a shared restored deadline', async t => {
+  const disk = await diskStore(t);
+  let g = game({ roles: { wolf: 1, villager: 3, dreamer: 1, guard: 1, seer: 1, witch: 1 },
+    victory: 'all', sheriff: false, nightSeconds: 75, otherNightSeconds: 40 });
+  const dreamer = rolePlayer(g, 'dreamer'), guard = rolePlayer(g, 'guard');
+  const wolf = rolePlayer(g, 'wolf'), seer = rolePlayer(g, 'seer'), witch = rolePlayer(g, 'witch');
+  const [victim, dreamTarget, checked] = g.players.filter(p => p.role === 'villager');
+  const oldDeadline = g.deadline;
+  submit(g, dreamer.id, { type: 'dreamer', targetId: dreamTarget.id });
+  submit(g, guard.id, { type: 'guard', targetId: seer.id });
+  await disk.save(g);
+  g = await disk.reopen();
+  assert.equal(g.night.scheduleVersion, 2);
+  assert.equal(viewGame(g, null).phaseLabel, '摄梦人行动·守卫行动');
+  assert.deepEqual(viewGame(g, null).nightStages.map(stage => [stage.type, stage.deadline]),
+    [['dreamer', g.deadline], ['guard', g.deadline]]);
+  assert.equal(viewGame(g, dreamer.id).action.selected.targetId, dreamTarget.id);
+  assert.equal(viewGame(g, guard.id).action.selected.targetId, seer.id);
+  assert.equal(viewGame(g, wolf.id).action, null, 'a future wolf window stays closed after recovery');
+  assert.throws(() => act(g, guard.id, { type: 'guard', targetId: victim.id, round: 1, turnDeadline: oldDeadline }, disk.now), /时间已变更/);
+  advance(g, g.deadline);
+  assert.equal(viewGame(g, null).phaseLabel, '狼人行动');
+  assert.equal(viewGame(g, null).nightStages.length, 1);
+  submit(g, wolf.id, { type: 'wolf', targetId: victim.id });
+  advance(g, g.deadline);
+  submit(g, seer.id, { type: 'seer', targetId: wolf.id });
+  submit(g, witch.id, { type: 'witch', choice: 'save', targetId: victim.id });
+  await disk.save(g);
+  g = await disk.reopen(3_600_000);
+  const seerView = viewGame(g, seer.id), witchView = viewGame(g, witch.id);
+  assert.equal(seerView.phaseLabel, '预言家行动·女巫行动');
+  assert.equal(seerView.action.deadline, witchView.action.deadline);
+  assert.equal(seerView.action.deadline, g.deadline);
+  assert.equal(seerView.action.selected.targetId, wolf.id);
+  assert.deepEqual(witchView.action.selected, { targetId: victim.id, choice: 'save' });
+  assert.deepEqual(seerView.privateInfo.results, []);
+  assert.deepEqual(witchView.privateInfo.potions, { save: true, poison: true });
+  assert.equal(witchView.privateInfo.nightVictim.id, victim.id);
+  assert.deepEqual(viewGame(g, null).privateInfo, {});
+  submit(g, seer.id, { type: 'seer', targetId: checked.id });
+  assert.deepEqual(viewGame(g, witch.id).action.selected, witchView.action.selected);
+  advance(g, g.deadline);
+  assert.equal(g.phase, 'discussion');
+  assert.deepEqual(viewGame(g, seer.id).privateInfo.results.map(result => [result.id, result.team]), [[checked.id, 'good']]);
+  assert.deepEqual(viewGame(g, witch.id).privateInfo.potions, { save: false, poison: true });
   assert.ok(g.players.every(p => p.alive));
 });

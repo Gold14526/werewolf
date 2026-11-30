@@ -139,7 +139,7 @@ test('witch saves once, hides later wolf targets, and cannot spend both potions'
   const target = id(g, 'seer');
   finishTurn(g, 'guard');
   finishTurn(g, 'wolf', target);
-  finishTurn(g, 'seer');
+  play(g, 'seer');
   assert.equal(viewGame(g, id(g, 'witch')).privateInfo.nightVictim.id, target);
   assert.throws(() => play(g, 'witch', null, 'both'));
   assert.throws(() => play(g, 'witch', null, 'save'));
@@ -149,7 +149,7 @@ test('witch saves once, hides later wolf targets, and cannot spend both potions'
   vote(g, null);
   finishTurn(g, 'guard');
   finishTurn(g, 'wolf', target);
-  finishTurn(g, 'seer');
+  play(g, 'seer');
   const view = viewGame(g, id(g, 'witch'));
   assert.equal('nightVictim' in view.privateInfo, false);
   assert.equal(view.action.choices.includes('save'), false);
@@ -164,8 +164,9 @@ test('witch may self-save only during first night', () => {
   night(second); vote(second, null);
   finishTurn(second, 'guard');
   finishTurn(second, 'wolf', id(second, 'witch'));
-  finishTurn(second, 'seer');
-  assert.throws(() => play(second, 'witch', id(second, 'witch'), 'save'));
+  play(second, 'seer');
+  assert.equal(viewGame(second, id(second, 'witch')).action.type, 'witch');
+  assert.throws(() => play(second, 'witch', id(second, 'witch'), 'save'), /本晚不能自救/);
 });
 
 test('poison ignores protection and prevents hunter shot', () => {

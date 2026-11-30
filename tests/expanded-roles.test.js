@@ -189,14 +189,23 @@ test('new private projections are copies and contain no internal linked targets 
 });
 
 test('configured expanded-role windows remain public even after that role has died', () => {
-  const g = game({ wolf: 1, magician: 1, miracleMerchant: 1, seer: 1, villager: 3 });
+  const g = game({ wolf: 1, magician: 1, miracleMerchant: 1, dreamer: 1, guard: 1, seer: 1, witch: 1, villager: 3 });
   const magician = player(g, 'magician'), merchant = player(g, 'miracleMerchant');
-  magician.alive = merchant.alive = false;
-  assert.equal(viewGame(g, null).nightStages[0].type, 'magician');
+  const guard = player(g, 'guard'), seer = player(g, 'seer');
+  magician.alive = merchant.alive = guard.alive = seer.alive = false;
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['magician']);
   assert.equal(view(g, magician).action, null);
   advance(g, g.deadline);
-  assert.equal(viewGame(g, null).nightStages[0].type, 'miracleMerchant');
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['miracleMerchant']);
   assert.equal(view(g, merchant).action, null);
+  stage(g, 'guard');
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['dreamer', 'guard']);
+  assert.equal(view(g, guard).action, null);
+  assert.equal(view(g, player(g, 'dreamer')).action.type, 'dreamer');
+  stage(g, 'seer');
+  assert.deepEqual(viewGame(g, null).nightStages.map(s => s.type), ['seer', 'witch']);
+  assert.equal(view(g, seer).action, null);
+  assert.equal(view(g, player(g, 'witch')).action.type, 'witch');
   stage(g, 'luckySkill');
   assert.equal(viewGame(g, null).action, null);
   dawn(g);

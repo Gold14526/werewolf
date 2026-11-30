@@ -197,11 +197,11 @@ test('Postgres function replacement preserves a running phase timer and normal r
   assert.equal(continuing.data.room.game.phase, 'night');
   assert.equal(continuing.data.room.game.deadline, deadline, 'ordinary cold starts must not repeatedly extend a phase');
   let current = continuing;
-  for (const label of ['狼人行动', '预言家行动', '女巫行动']) {
+  for (const [label, types] of [['狼人行动', ['wolf']], ['预言家行动·女巫行动', ['seer', 'witch']]]) {
     assert.equal(current.data.room.game.phaseLabel, label);
     const stageEnd = current.data.room.game.deadline;
-    assert.equal(current.data.room.game.nightStages.length, 1);
-    assert.equal(current.data.room.game.nightStages[0].deadline, stageEnd);
+    assert.deepEqual(current.data.room.game.nightStages.map(stage => stage.type), types);
+    assert.ok(current.data.room.game.nightStages.every(stage => stage.deadline === stageEnd));
     c.now = stageEnd;
     current = await c.request('/api/room', { token: people[0].token, customStore: fresh });
     assert.equal(current.status, 200, current.data.error);

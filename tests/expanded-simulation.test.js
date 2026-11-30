@@ -46,6 +46,7 @@ function choiceFor(view, random) {
 
 for (const [boardIndex, roles] of boards.entries()) {
   test(`mixed-role board ${boardIndex + 1} completes seeded games without stale abilities or stalled phases`, () => {
+    let parallelWindows = 0;
     for (let seed = 1; seed <= 24; seed++) {
       const random = randomFor(seed + boardIndex * 1000);
       const count = Object.values(roles).reduce((sum, n) => sum + n, 0);
@@ -55,6 +56,13 @@ for (const [boardIndex, roles] of boards.entries()) {
       let steps = 0;
       while (game.phase !== 'finished' && steps++ < 1200) {
         const phase = game.phase, deadline = game.deadline;
+        const nightStages = phase === 'night' ? viewGame(game, null).nightStages : [];
+        if (phase === 'night') {
+          assert(nightStages.length > 0 && nightStages.every(stage => stage.deadline === deadline), 'current group shares one deadline');
+          if (nightStages.length > 1) parallelWindows++;
+          if (nightStages.some(stage => stage.type === 'wolf')) assert.deepEqual(nightStages.map(stage => stage.type), ['wolf'], 'the pack owns its entire window');
+          if (nightStages.some(stage => stage.type === 'luckySkill')) assert.deepEqual(nightStages.map(stage => stage.type), ['luckySkill'], 'gifts follow native actions in their own window');
+        }
         const now = Math.min(game.deadline, game.inactivityDeadline ?? Infinity) - 1;
         const daySkill = game.players.map(p => ({ p, v: viewGame(game, p.id) }))
           .find(({ v }) => (v.canExplode && random() < 0.035) || (v.canDuel && random() < 0.12));
@@ -72,8 +80,13 @@ for (const [boardIndex, roles] of boards.entries()) {
             const view = viewGame(game, p.id);
             if (!view.actionable || (view.submitted && game.phase === 'night')) continue;
             const action = choiceFor(view, random);
+            if (phase === 'night') assert(nightStages.some(stage => stage.type === action.type), 'a future group cannot act early');
             assert.doesNotThrow(() => act(game, p.id, action, now),
               JSON.stringify({ boardIndex, seed, phase: game.phase, role: p.role, action }));
+            if (phase === 'night') {
+              assert.equal(game.phase, 'night', 'night actions wait for the group deadline');
+              assert.equal(game.deadline, deadline, 'one submission cannot shorten other actors time');
+            }
             if (game.phase !== phase || game.deadline !== deadline) break;
           }
         }
@@ -85,5 +98,6 @@ for (const [boardIndex, roles] of boards.entries()) {
       assert.equal(game.deadline, null);
       assert.equal(viewGame(game, null).players.filter(p => p.role).length, count);
     }
+    if (boardIndex < 2) assert(parallelWindows > 0, 'the mixed boards must exercise real grouped windows');
   });
 }

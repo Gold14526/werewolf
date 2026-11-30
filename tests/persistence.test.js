@@ -114,8 +114,7 @@ test('SQLite restart restores an advanced game, hidden roles, sessions, messages
   now = game.deadline;
   original.app.tick();
   assert.equal((await original.request('/api/action', { token: seer.token, body: { type: 'seer', targetId: wolves[0].player.id } })).status, 200);
-  now = game.deadline;
-  original.app.tick();
+  assert.deepEqual((await original.request('/api/room', { token: seer.token })).data.room.game.privateInfo.results, []);
   assert.equal((await original.request('/api/room', { token: witch.token })).data.room.game.action.type, 'witch');
   assert.equal((await original.request('/api/action', { token: witch.token, body: { type: 'witch', choice: 'save', targetId: villager.player.id } })).status, 200);
   now = game.deadline;

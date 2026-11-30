@@ -97,7 +97,6 @@ test("witches spend independent potions only at the deadline; poison overrides h
     advance(g, g.deadline);
     choose(g, wolf, h1);
     advance(g, g.deadline);
-    advance(g, g.deadline);
     choose(g, w1, h1, "save");
     choose(g, w1, null, "skip");
     choose(g, w1, h1, "poison");
@@ -121,7 +120,6 @@ test("one witch may rescue the other under no-self-save rules without consuming 
   advance(g, g.deadline);
   choose(g, wolf, a);
   advance(g, g.deadline);
-  advance(g, g.deadline);
   assert(!view(g, a).action.choices.includes("save"));
   assert(view(g, b).action.choices.includes("save"));
   assert.throws(() => choose(g, a, a, "save"));
@@ -139,7 +137,6 @@ test("several shields or antidotes count once per type; combined protection and 
     if (guarded) for (const guard of role(g, "guard")) choose(g, guard, victim);
     advance(g, g.deadline);
     choose(g, wolf, victim);
-    advance(g, g.deadline);
     advance(g, g.deadline);
     for (const witch of role(g, "witch")) choose(g, witch, victim, "save");
     advance(g, g.deadline);
