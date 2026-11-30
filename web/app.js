@@ -34,7 +34,7 @@ function modal(title,body){state.modal=title;$('#modal-root').innerHTML=`<div cl
 function closeModal(){state.modal=null;state.skill=null;state.kick=null;$('#modal-root').innerHTML='';}
 function rules(){return `<ol class="rules-list">
   <li><strong>身份：</strong>默认 12 人标准局，${roleTags(STANDARD_CONFIG)}。自选房可配置 19 种身份，均可重复选择；开局随机分配身份。狼队按角色规则认识同伴，其他玩家只知道自己的身份和私人技能结果。</li>
-  <li><strong>天黑：</strong>已配置的角色按阶段依次行动，当前阶段和剩余时间对所有人可见；请在「提交答案 → 提交文件」操作。同一身份有多人时，每人独立确认自己的行动，截止前可改选。混合角色的夜序为噩梦之影、魔术师、奇迹商人、摄梦人、守卫、狼人袭击、狼美人、预言家、女巫、猎魔人、守墓人、幸运儿技能，最后统一结算；未配置的阶段不会出现。已配置的夜间阶段不因对应身份出局而跳过。可放弃的技能超时视为放弃；摄梦人和噩梦之影必须选择目标，超时按规则自动选择合法目标。狼队权限允许时可讨论并查看历夜刀口。</li>
+  <li><strong>天黑：</strong>已配置的角色分时段行动，当前时段和剩余时间对所有人可见；请在「提交答案 → 提交文件」操作。同一时段共用倒计时，每人独立确认自己的技能，截止前可改选，同一身份有多人时也分别操作。混合角色的夜序为：噩梦之影 → 魔术师 → 奇迹商人 → 摄梦人·守卫 → 狼人 → 狼美人·预言家·女巫·猎魔人·守墓人 → 幸运儿，最后统一结算；「·」连接的角色同时行动，狼人独占时段，狼前与狼后的角色不会跨段合并。未配置的角色不显示，猎魔人与守墓人从第二夜开始出现；已配置的夜间时段不因对应身份出局而跳过。可放弃的技能超时视为放弃；摄梦人和噩梦之影必须选择目标，超时按规则自动选择合法目标。狼队权限允许时可讨论并查看历夜刀口。</li>
   <li><strong>狼人：</strong>属于狼阵营，夜间可与有狼队交流权限的队友讨论，共同投票选择袭击目标；唯一最高票目标成为刀口，最高票并列或全员弃刀则不袭击。<strong>狼人自爆：</strong>普通狼人、狼王、噩梦之影和血月使徒可在白天发言、放逐投票或警长竞选发言阶段自爆，公开身份并立即出局，结束当天；警上自爆会使警徽流失。结算后若对局尚未结束，则进入黑夜。白狼王的自爆限制及特殊狼人的技能效果见对应说明；狼美人和隐狼不能自爆。</li>
   <li><strong>女巫与守卫：</strong>每名女巫各有一瓶解药和一瓶毒药，每晚最多用一瓶，标准局仅首夜被刀可自救，开房可调整；守卫不能连续守同一人。同守同救仍会死亡。</li>
   <li><strong>天亮：</strong>公布死亡玩家，不公开身份。首夜出局者可发表遗言。白天轮流发言时，只要有警长，无论昨夜有几人出局，都从警长选定一侧的最近存活玩家开始，警长最后发言。无警长时，从今晨出局者中最小的座号往后数，由下一位存活玩家先发言，之后按座号递增，末号后回到 1 号。无警长的平安夜从最小的存活座号开始。只有当前发言者可以发送，也可点击「结束发言」。未轮到时可先写草稿。轮到时连续 60 秒未键入会被判定为挂机，此后每次发言只有 2 秒，点击「回到游戏」可恢复。</li>
@@ -108,7 +108,7 @@ function shell(content) {
 }
 
 function historyTable(list,empty='暂无已结束的对局'){return `<div class="table-wrap"><table class="table"><thead><tr><th>对局</th><th>结果</th><th>天数</th><th>结束时间</th></tr></thead><tbody>${list.length?list.map(g=>`<tr><td><button class="link-button history-link" data-history="${escape(g.code)}">#${escape(g.code)}</button>${g.demo?' <small class="muted">试玩</small>':''}</td><td><span class="badge ${g.winner==='wolf'?'wolf':g.winner==='good'?'good':'villager'}">${resultLabel(g.winner)}</span></td><td>${escape(g.round)}</td><td>${formatTime(g.endedAt)}</td></tr>`).join(''):`<tr><td colspan="4" class="empty-row">${empty}</td></tr>`}</tbody></table></div>`;}
-const nightLabels={nightmare:'噩梦之影行动',magician:'魔术师行动',miracleMerchant:'奇迹商人行动',dreamer:'摄梦人行动',guard:'守卫行动',wolf:'狼人行动',wolfBeauty:'狼美人行动',witch:'女巫行动',seer:'预言家行动',demonHunter:'猎魔人行动',gravekeeper:'守墓人结果',luckySkill:'幸运儿技能'};
+const nightLabels={nightmare:'噩梦之影行动',magician:'魔术师行动',miracleMerchant:'奇迹商人行动',dreamer:'摄梦人行动',guard:'守卫行动',wolf:'狼人行动',wolfBeauty:'狼美人行动',witch:'女巫行动',seer:'预言家行动',demonHunter:'猎魔人行动',gravekeeper:'守墓人行动',luckySkill:'幸运儿行动'};
 const NIGHT_PHASES=['night',...Object.keys(nightLabels)];
 const currentNightAction=g=>NIGHT_PHASES.includes(g?.phase)&&Object.hasOwn(nightLabels,g?.action?.type)?g.action:null;
 const giftLabels={seer:'查验',poison:'毒药',guard:'守护'};
@@ -281,7 +281,12 @@ function phaseClock(g){
   if(!g?.deadline)return '';
   const timer=at=>`<strong class="timer" data-deadline="${at}"></strong>`;
   if(g.phase==='night'&&g.nightStages?.length>1){
-    return `<div class="controls" aria-label="各阶段剩余时间">${g.nightStages.map(s=>`<span>${escape(s.label)} ${timer(s.deadline)}</span>`).join('')}</div>`;
+    const groups=new Map();
+    for(const stage of g.nightStages){
+      if(!groups.has(stage.deadline))groups.set(stage.deadline,[]);
+      groups.get(stage.deadline).push(stage.label);
+    }
+    return `<div class="controls" aria-label="各阶段剩余时间">${[...groups].map(([deadline,labels])=>`<span>${escape(labels.join('·'))} ${timer(deadline)}</span>`).join('')}</div>`;
   }
   return timer(g.deadline);
 }
@@ -483,7 +488,7 @@ function giftPanel(g){
   if(!gift||!Object.hasOwn(giftLabels,gift.kind))return '';
   return `<section class="lg-gift-card" aria-label="幸运儿技能"><strong>幸运儿技能 · ${giftLabels[gift.kind]}</strong>
     <span class="badge ${gift.used?'villager':'good'}">${gift.used?'已使用':'可用一次'}</span>
-    <p class="small">${giftDescriptions[gift.kind]}${gift.used?'本局已使用。':'在幸运儿技能阶段单独行动，也可留待之后使用。原身份与本职技能不变。'}</p></section>`;
+    <p class="small">${giftDescriptions[gift.kind]}${gift.used?'本局已使用。':'在「幸运儿行动」时段单独使用，也可留待之后使用。原身份与本职技能不变。'}</p></section>`;
 }
 function privateInfo(g,wolfView){
   const info=g.privateInfo||{},role=info.roleState||{};

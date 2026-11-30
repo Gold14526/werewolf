@@ -28,6 +28,10 @@ export const STANDARD_CONFIG = Object.freeze({
 
 const LEGACY_NIGHT_PHASES = ['guard', 'wolf', 'seer', 'witch'];
 const NIGHT_PHASES = ['nightmare', 'magician', 'miracleMerchant', 'dreamer', 'guard', 'wolf', 'wolfBeauty', 'seer', 'witch', 'demonHunter', 'gravekeeper', 'luckySkill'];
+const NIGHT_GROUPS = [
+  ['nightmare'], ['magician'], ['miracleMerchant'], ['dreamer', 'guard'], ['wolf'],
+  ['wolfBeauty', 'seer', 'witch', 'demonHunter', 'gravekeeper'], ['luckySkill'],
+];
 const VOTE_PHASES = ['vote', 'sheriff_vote'];
 const INACTIVITY_MS = 60_000;
 const AFK_SPEECH_MS = 2_000;
@@ -51,7 +55,7 @@ function knowsWolfIdentity(game, viewer, subject) {
   return hasWolfKnowledge(game, viewer?.id) && isWolfRole(subject?.role) && !nightmareHidden(game, subject) &&
     (viewer.role === 'hiddenWolf' || subject.role !== 'hiddenWolf');
 }
-const LABELS = { night: '夜间', guard: '守卫行动', wolf: '狼人行动', seer: '预言家行动', witch: '女巫行动', nightmare: '噩梦之影行动', magician: '魔术师行动', miracleMerchant: '奇迹商人行动', dreamer: '摄梦人行动', wolfBeauty: '狼美人行动', demonHunter: '猎魔人行动', gravekeeper: '守墓人查验', luckySkill: '幸运儿行动', discussion: '轮流发言', lastwords: '遗言阶段', vote: '放逐投票', hunter: '开枪', sheriff_signup: '上警报名', sheriff_speech: '竞选发言', sheriff_vote: '警长投票', sheriff_transfer: '警徽移交', sheriff_direction: '选择发言方向', finished: '对局结束' };
+const LABELS = { night: '夜间', guard: '守卫行动', wolf: '狼人行动', seer: '预言家行动', witch: '女巫行动', nightmare: '噩梦之影行动', magician: '魔术师行动', miracleMerchant: '奇迹商人行动', dreamer: '摄梦人行动', wolfBeauty: '狼美人行动', demonHunter: '猎魔人行动', gravekeeper: '守墓人行动', luckySkill: '幸运儿行动', discussion: '轮流发言', lastwords: '遗言阶段', vote: '放逐投票', hunter: '开枪', sheriff_signup: '上警报名', sheriff_speech: '竞选发言', sheriff_vote: '警长投票', sheriff_transfer: '警徽移交', sheriff_direction: '选择发言方向', finished: '对局结束' };
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 function assert(condition, message) { if (!condition) throw new Error(message); }
@@ -186,21 +190,28 @@ function beginNight(game, now) {
 
 // Windows store offsets from the next checkpoint. Restart recovery can move the
 // single game.deadline and every public and private countdown moves with it.
-function scheduleNight(game, now, firstRole = 'nightmare', elapsed = 0) {
+function configuredNightRole(game, role) {
+  if (game.round === 1 && ['demonHunter', 'gravekeeper'].includes(role)) return false;
+  if (role === 'luckySkill') return Boolean(game.config.roles.miracleMerchant || game.players.some(p => p.gift));
+  return role === 'wolf' || Boolean(game.config.roles[role]);
+}
+function scheduleNight(game, now, firstRole = 'nightmare', elapsed = 0, legacy = false) {
   const windows = [];
   let end = 0;
-  for (const role of NIGHT_PHASES.slice(NIGHT_PHASES.indexOf(firstRole))) {
-    // Every valid deck has wolves. Keep configured dead roles on the clock as well.
-    if (role === 'luckySkill') {
-      if (!game.config.roles.miracleMerchant && !game.players.some(p => p.gift)) continue;
-    } else if (role !== 'wolf' && !game.config.roles[role]) continue;
-    if (game.round === 1 && ['demonHunter', 'gravekeeper'].includes(role)) continue;
-    const seconds = role === 'wolf' ? game.config.nightSeconds : game.config.otherNightSeconds;
-    end += Math.max(0, seconds * 1000 - (role === firstRole ? elapsed : 0));
-    windows.push({ role, end });
+  const groups = legacy ? NIGHT_PHASES.slice(NIGHT_PHASES.indexOf(firstRole)).map(role => [role]) : NIGHT_GROUPS;
+  for (const group of groups) {
+    // Public timing depends on the configured deck, never on hidden deaths,
+    // ability use or whether a merchant has actually granted a lucky skill.
+    const roles = group.filter(role => configuredNightRole(game, role));
+    if (!roles.length) continue;
+    const seconds = roles[0] === 'wolf' ? game.config.nightSeconds : game.config.otherNightSeconds;
+    end += Math.max(0, seconds * 1000 - (legacy && roles[0] === firstRole ? elapsed : 0));
+    windows.push(...roles.map(role => ({ role, end })));
   }
   game.phase = 'night';
   game.night.sequential = true;
+  if (legacy) delete game.night.scheduleVersion;
+  else game.night.scheduleVersion = 2;
   game.deadline = now + windows[0].end;
   game.night.windows = windows.map(w => ({ role: w.role, offset: w.end - windows[0].end }));
 }
@@ -237,12 +248,15 @@ export function migrateNightConfig(game, now = Date.now()) {
       if (action.choice === 'save' && !action.targetId) action.targetId = game.night.victim;
     }
   }
-  scheduleNight(game, now, phase, elapsed);
+  // Keep a legacy night's remaining order and submitted choices intact. The
+  // next beginNight will opt into the grouped schedule, just like modern saves.
+  scheduleNight(game, now, phase, elapsed, true);
   return true;
 }
 
 function nightWindowForRole(game, role) {
   const windows = game.night.windows;
+  if (game.night.scheduleVersion === 2) return windows.find(w => w.role === role && w.offset === 0) ?? null;
   if (game.night.sequential) return windows[0].role === role ? windows[0] : null;
   // A saved parallel night retains the windows, ballots and private deadlines it opened with.
   if (role === 'witch' && windows.some(w => w.role === 'wolf')) return null;
@@ -1127,7 +1141,7 @@ export function viewGame(game, viewerId) {
   };
   let visiblePhase = game.phase;
   const nightStages = publicNightStages(game);
-  let phaseLabel = nightStages.length ? nightStages.map(stage => stage.label).join('、') : LABELS[game.phase];
+  let phaseLabel = nightStages.length ? nightStages.map(stage => stage.label).join('·') : LABELS[game.phase];
   if (game.phase === 'hunter') {
     const shooter = player(game, game.pendingHunters[0]);
     if (shooter && (shooter.id === viewerId || shooter.revealed)) {
