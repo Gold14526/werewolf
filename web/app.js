@@ -22,8 +22,9 @@ const state = {
 storage.set('name',state.name);
 const teamLabels = {good:'好人',wolf:'狼人',third:'第三方'};
 const knownTeam = team => Object.hasOwn(teamLabels,team)?team:null;
-const roleTone = (role,team=ROLE_INFO[role]?.team) => knownTeam(team)==='good'?(['villager','lonelyGirl'].includes(role)?'villager':['cupid','thief'].includes(role)?'muted':'god'):knownTeam(team)||'muted';
-const badge = (role,team) => `<span class="badge ${roleTone(role,team)}">${escape(ROLE_INFO[role]?.name||role)}</span>`;
+// Role colors describe the visible identity, independently of a secret victory objective.
+const roleTone = role => role==='villager'?'villager':['cupid','lonelyGirl','thief','cursedFox'].includes(role)?'third':isWolfRole(role)?'wolf':ROLE_INFO[role]?'god':'muted';
+const badge = role => `<span class="badge ${roleTone(role)}">${escape(ROLE_INFO[role]?.name||role)}</span>`;
 const roleTags = config => roleKeys.filter(r=>config.roles[r]).map(r=>`<span class="badge ${roleTone(r)}">${config.roles[r]} ${escape(ROLE_INFO[r].name)}</span>`).join(' ');
 const resultTeam = result => typeof result==='string'?result:result?.winner;
 const resultTone = result => knownTeam(resultTeam(result))||(resultTeam(result)==='draw'?'villager':'muted');
@@ -83,7 +84,7 @@ function rules(){return `<ol class="rules-list">
   <li><strong>丘比特：</strong>仅首夜必须连接两名不同玩家，可以包含自己；超时自动补全。恋人各自只知道对方座位与名字，丘比特也不会获知两人的身份。同为好人时帮助好人胜利，同为狼人时帮助狼人胜利；不同阵营时，丘比特与恋人成为独立第三方，需淘汰该方以外所有玩家。第三方恋人仍存活时阻止原阵营提前结束；恋人全部出局后，幸存丘比特不单独阻止胜负。恋人真正出局引发另一方殉情，不能开枪，仍继续其他被动链接。</li>
   <li><strong>孤独少女：</strong>仅首夜必须选择另一名玩家作为崇拜对象，不知道其身份，对方也不会收到通知。最终胜负与该对象一致，可跟随一个具体第三方；不继承技能、狼刀或狼聊，不因对象死亡殉情，即使自己先出局仍按对象结果记录战绩。查验始终显示好人，屠边计为村民。多名少女的跟随链循环且无法指向其他阵营时按好人目标处理；被连接为恋人也仍跟随崇拜对象，但保留殉情关系。</li>
   <li><strong>盗贼：</strong>首夜先从房主设置的两张额外身份牌中选一张，之后按新身份行动。有狼人候选时必须选狼人，不能放弃保留盗贼身份，超时自动选合法牌。默认备选为村民与预言家；每名盗贼各用相同配置，不额外占座，不抽走其他玩家的牌，候选不能再是盗贼。可能出现的狼人及唯一角色计入配置限制。选择结果只向本人显示，公共排程保留所有可能身份的阶段；原身份与选择过程在结束后复盘公开。</li>
-  <li><strong>咒狐与第三方：</strong>咒狐为独立第三方，免疫狼刀；被预言家或幸运查验查到时夜末死亡，魔镜查验不致死。梦游保护可阻挡查验死亡，普通守护与解药无效。好人或狼人满足胜利条件时，仍存活的独立咒狐截获胜利；同批次死亡则不能截获。咒狐加入异阵营恋人后改随情侣方，保留免疫及查验死亡规则，不再独立截获。可见第三方身份及终局阵营使用紫色，但不同第三方并非队友；局中不会通过颜色或关系提示公开未知对象阵营。</li>
+  <li><strong>咒狐与第三方：</strong>咒狐为独立第三方，免疫狼刀；被预言家或幸运查验查到时夜末死亡，魔镜查验不致死。梦游保护可阻挡查验死亡，普通守护与解药无效。好人或狼人满足胜利条件时，仍存活的独立咒狐截获胜利；同批次死亡则不能截获。咒狐加入异阵营恋人后改随情侣方，保留免疫及查验死亡规则，不再独立截获。丘比特、孤独少女、盗贼、咒狐的角色标识统一使用紫色，灰色角色标识只用于村民；角色颜色不直接代表实际胜利目标。已公开的第三方阵营及胜利结果仍使用紫色，不同第三方并非队友；局中不会通过颜色或关系提示公开未知对象阵营。</li>
   <li><strong>混合角色结算：</strong>魔术师交换只影响当夜后续技能的目标；多名魔术师同夜选到重叠座位时，座号较小者先结算，后者私下获知交换失败且不消耗机会。夜间梦游保护可阻挡狼美人的魅惑连带，白天没有梦游保护；丘比特情侣的殉情为强制离场，不能被梦游保护阻挡。梦亡和连带死亡仍会继续结算已建立的摄梦、魅惑及情侣关系。梦亡、魅惑连带、情侣殉情、河豚反击或恶灵反伤，以及当夜受到恐惧、血月封印的持枪角色，均不能发动对应死亡开枪。天亮后的可发动开枪按白天处理，不受前夜摄梦或交换影响。最后一名狼美人先结算魅惑连带，再判断胜负；若连带使好人满足屠边或屠城失败条件，原阵营按狼队胜利处理，仍需经过第三方结算。</li>
   <li><strong>上警：</strong>12 人标准局默认开启上警，自选房可以关闭。首夜结束后先竞选警长，再公布死讯；首夜被袭击的玩家也能参加竞选。报名上警后依次发言，可在投票开始前退水；只有本轮未报名的警下玩家投票，退水玩家不能投票。平票加赛一次，再次平票或全员弃票则本局无警长。警长可选择白天发言方向，并在常规白天最后发言，放逐票计 1.5 票；出局时可移交警徽或撕毁，超时视为撕毁。警上发言期间狼人自爆会中止竞选并使警徽流失，结算首夜死讯后直接进入下一夜。</li>
   <li><strong>胜负：</strong>原阵营通常条件为狼人全部出局时好人胜利；屠边局村民或神职全部出局时狼人胜利，屠城局则须淘汰全部好人。孤独少女计为村民，丘比特与咒狐不计入神职或村民，盗贼按选牌后的身份归类。先处理情侣第三方的阻挡条件，再判断原阵营胜利及独立咒狐截获；相同紫色不代表共享胜利。达到相应胜利条件时立即结算，无须为已经不能改变胜负的开枪继续等待；终局列出准确胜者，孤独少女按其崇拜对象结果记录战绩。未分胜负时，全体存活玩家挂机或超过 20 夜判平局。</li>
@@ -219,12 +220,12 @@ function personalRole(room) {
 function identityPanel(room) {
   const role = personalRole(room);
   if (!role) return '';
-  const game = room.game,team=personalTeam(game);
+  const game = room.game,team=personalTeam(game),tone=roleTone(role);
   const skills = [
     game.canDuel ? '<button class="btn danger small" data-do="duel">骑士决斗</button>' : '',
     game.canExplode ? `<button class="btn danger small" data-do="explode">${game.myRole === 'whiteWolfKing' ? '白狼王自爆带人' : game.myRole === 'bloodMoonApostle' ? '血月使徒自爆' : '狼人自爆'}</button>` : '',
   ].join('');
-  return `<div class="lg-personal-role"><div class="lg-tags"><span class="lg-identity-tag ${team||'muted'}">你的身份：${escape(ROLE_INFO[role].name)}</span>${team?`<span class="badge ${team}">${teamLabels[team]}阵营</span>`:''}</div>
+  return `<div class="lg-personal-role"><div class="lg-tags"><span class="lg-identity-tag ${tone==='god'?'good':tone}">你的身份：${escape(ROLE_INFO[role].name)}</span>${team?`<span class="badge ${team}">${teamLabels[team]}阵营</span>`:''}</div>
     <p class="small">${escape(ROLE_INFO[role].description)}</p>${privateInfo(game,hasWolfView(room))}
     ${skills ? `<div class="controls">${skills}</div>` : ''}</div>`;
 }
@@ -411,8 +412,10 @@ function roomBackground(room){
     const publicRole=game&&(p.publicRole||(game.phase==='finished'?p.role:null));
     const teamRole=!publicRole&&wolfView&&p.id!==myId&&isWolfRole(p.role)?p.role:null;
     const publicTeam=visiblePlayerTeam(game,p);
-    const avatarTeam=publicTeam||(p.id===myId&&state.sidebar.tags&&personalRole(room)?personalTeam(game):null);
-    const roleBadge=publicRole?`<span class="seat-role" aria-label="公开身份：${escape(ROLE_INFO[publicRole]?.name||publicRole)}">${badge(publicRole,publicTeam)}</span>`:
+    const visibleRole=publicRole||(p.id===myId&&state.sidebar.tags?personalRole(room):null);
+    const visibleTone=visibleRole?roleTone(visibleRole):null;
+    const avatarTeam=publicTeam||(visibleTone==='god'?'good':visibleTone);
+    const roleBadge=publicRole?`<span class="seat-role" aria-label="公开身份：${escape(ROLE_INFO[publicRole]?.name||publicRole)}">${badge(publicRole)}</span>`:
       teamRole?`<span class="seat-role team-role" role="img" aria-label="仅狼队可见：${escape(ROLE_INFO[teamRole].name)}" title="仅狼队可见">${badge(teamRole)}</span>`:'';
 
     return `<div class="seat ${p.id===myId?'me':''} ${p.alive===false?'dead':''} ${p.id===game?.currentSpeakerId?'speaking':''} ${selected?'selected':''}${tied?' tied':''}"><span class="seat-number">${p.seat}</span>${roleBadge}<button type="button" class="avatar lg-seat-button ${selected?'selected':''}${avatarTeam?' team-'+avatarTeam:''}" style="--avatar-hue:${(p.seat*47)%360}" ${selectable?`data-target="${escape(p.id)}"`:'disabled'} aria-label="${selectable?'选择投票目标：':''}${p.seat} 号 ${escape(p.name)}" aria-pressed="${selected}">${escape(p.name.slice(0,1))}</button><div class="seat-name">${escape(p.name)}${p.id===myId?'（你）':''}</div><div class="seat-status">${playerStatus(p,game,ready)}${tied?' <span class="badge tie-badge">平票 PK</span>':''}${p.id===game?.sheriffId?' <span class="badge sheriff">警长</span>':''}${p.foolRevealed?' <span class="badge villager">已翻牌 · 无投票权</span>':''}${p.id===room.hostId&&!game?' · 房主':''}</div>${kickButton(room,p)}</div>`;

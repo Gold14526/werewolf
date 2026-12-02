@@ -273,6 +273,7 @@ body {
 .lg-background .seat-status .afk { background: #865514; color: #fff; }
 .lg-background .avatar { width: 36px; height: 36px; margin: 0 auto 5px; font-size: 18px; overflow: hidden; }
 .lg-background .avatar.team-good { background: #e7f2fc; color: #1767a6; }
+.lg-background .avatar.team-villager { background: #e9ecef; color: #6c757d; }
 .lg-background .avatar.team-wolf { background: #fff0f2; color: #92273b; }
 .lg-background .avatar.team-third { background: #f1e8f8; color: #70428c; }
 .badge.third { background: #8046a2; color: #fff; }
@@ -377,6 +378,7 @@ body {
 .lg-room-tags > .lg-rule-tag { background: #267b70; }
 .lg-room-tags > .lg-time-tag { background: #2a729b; font-variant-numeric: tabular-nums; }
 .lg-tags > .lg-identity-tag { background: #6c757d; font-weight: 700; }
+.lg-tags > .lg-identity-tag.villager { background: #6c757d; }
 .lg-tags > .lg-identity-tag.good { background: #087cdd; }
 .lg-tags > .lg-identity-tag.wolf { background: #dc3545; }
 .lg-tags > .lg-identity-tag.third { background: #8046a2; }
