@@ -319,7 +319,7 @@ test('active chips use the game snapshot and only a living player can open their
   assert.match(body,/>6 人</);
   assert.match(body,/>关闭上警</);
   assert.match(body,/>1 骑士</);
-  assert.match(body,/class="lg-identity-tag">你的身份：骑士</);
+  assert.match(body,/class="lg-identity-tag good">你的身份：骑士</);
   assert.match(body,/data-do="duel"/);
   await ui.click({do:'duel'});
   await ui.click({skillTarget:'target'});
@@ -557,12 +557,13 @@ test('night rules explain the shared groups and retain the separate wolf self-ex
   const night=html.match(/<li><strong>天黑：<\/strong>([\s\S]*?)<\/li>/)?.[1];
   const wolf=html.match(/<li><strong>狼人：<\/strong>([\s\S]*?)<\/li>/)?.[1];
   const hunter=html.match(/<li><strong>猎人：<\/strong>([\s\S]*?)<\/li>/)?.[1];
-  assert.match(night,/摄梦人·守卫 → 狼人 → 狼美人·预言家·女巫·猎魔人·守墓人 → 幸运儿/);
+  assert.match(night,/摄梦人·守卫·机械狼守护 → 狼人 → 狼美人·预言家·女巫·猎魔人·守墓人·石像鬼·魔镜少女·乌鸦·纯白之女·狼巫·机械狼技能 → 幸运儿/);
   assert.match(night,/同一时段共用倒计时/);
   assert.match(night,/狼人独占时段/);
-  assert.match(night,/猎魔人与守墓人从第二夜开始/);
+  assert.match(night,/猎魔人、守墓人及机械狼的复制技能从第二夜开始/);
   assert.match(wolf,/狼人自爆：/);
-  assert.match(wolf,/狼美人和隐狼不能自爆/);
+  assert.match(wolf,/血月使徒和狼巫可在/);
+  assert.match(wolf,/狼美人、隐狼、石像鬼、恶灵骑士和机械狼不能自爆/);
   assert.match(hunter,/被袭击或放逐后可开枪带走一人/);
   assert.doesNotMatch(hunter,/自爆/);
 });
@@ -626,6 +627,100 @@ test('all nine added roles have repeatable counters, descriptions and standard r
   assert.equal(Object.values(ui.app.state.config.roles).reduce((a,b)=>a+b,0),12);
   await ui.click({page:'rules'});
   for(const name of Object.values(added))assert.ok(ui.elements.get('#app').innerHTML.includes(name));
+});
+
+test('all thirty-three roles are configurable and thief candidates stay separate from the six occupied seats',async()=>{
+  const ui=await frontend();
+  const added=['gargoyle','evilKnight','bear','whiteCat','pufferfish','mirrorGirl','crow','pureWhiteGirl','wolfShaman','mechanicalWolf','cupid','lonelyGirl','thief','cursedFox'];
+  ui.app.createModal();
+  let html=ui.elements.get('#modal-root').innerHTML;
+  assert.equal((html.match(/aria-label="增加/g)||[]).length,33);
+  assert.match(html,/<fieldset id="thief-choices"[^>]* hidden>/);
+  for(const role of added){
+    assert.ok(html.includes(engine.ROLE_INFO[role].description));
+    await ui.click({count:role,delta:'1'});await ui.click({count:role,delta:'1'});
+    assert.equal(ui.app.state.config.roles[role],['cupid','cursedFox'].includes(role)?1:2);
+  }
+  ui.field('#other-night-seconds',{});ui.field('#witch-self-save',{});ui.field('#shuffle-seats',{});
+  await ui.click({do:'reset-config'});
+  for(const role of added)assert.equal(ui.app.state.config.roles[role],0);
+  ui.field('#thief-choices',{hidden:true});ui.field('#thief-choice-0',{value:'villager'});ui.field('#thief-choice-1',{value:'seer'});ui.field('#total-count',{});
+  for(const [role,count] of [['wolf',2],['villager',2],['witch',1],['hunter',1],['guard',1]])for(let i=0;i<count;i++)await ui.click({count:role,delta:'-1'});
+  await ui.click({count:'thief',delta:'1'});
+  assert.equal(ui.elements.get('#thief-choices').hidden,false);
+  assert.equal(ui.elements.get('#total-count').textContent,6);
+  for(const [index,value] of [[0,'cursedFox'],[1,'guard']]){
+    ui.elements.get('#thief-choice-'+index).value=value;
+    await ui.callbacks.get('change')({target:{id:'thief-choice-'+index,value}});
+  }
+  assert.deepEqual(Array.from(ui.app.state.config.thiefChoices),['cursedFox','guard']);
+  const choices=html.match(/<fieldset id="thief-choices"[\s\S]*?<\/fieldset>/)?.[0];
+  assert.doesNotMatch(choices,/<option value="thief"/);
+  assert.match(choices,/不占房间座位/);
+  for(const [key,value] of Object.entries({'#room-name':'候选牌测试','#visibility':'private','#victory':'side','#night-seconds':'75','#other-night-seconds':'30','#witch-self-save':'first','#day-seconds':'90'}))ui.field(key,{value});
+  ui.field('#shuffle-seats',{checked:false});ui.field('#sheriff-enabled',{checked:false});
+  await ui.submit('create-form');
+  const posted=ui.calls.find(c=>c.path==='/api/rooms'&&c.body)?.body;
+  assert.ok(posted);
+  assert.deepEqual(posted.config.thiefChoices,['cursedFox','guard']);
+  assert.equal(Object.values(posted.config.roles).reduce((sum,count)=>sum+count,0),6);
+});
+
+test('third-party results use the exact label and winners in live finish, history and replay',async()=>{
+  const ui=await frontend();
+  const game=gameView({phase:'finished',winner:'third',winnerLabel:'咒狐胜利 <img src=x>',winnerIds:['fox'],myRole:'villager',myTeam:'third',canDuel:false,
+    players:[{id:'me',seat:1,name:'甲',alive:true,role:'villager',originalRole:'thief',team:'third'},
+      {id:'fox',seat:2,name:'狐 <script>',alive:true,role:'cursedFox',team:'third'},
+      {id:'machine',seat:3,name:'机械玩家',alive:false,role:'mechanicalWolf',learnedRole:'seer',team:'wolf'}]});
+  putInRoom(ui.app,game);
+  for(const replay of [false,true]){
+    ui.app.state.replay=replay?ui.app.state.room:null;
+    const html=ui.app.roomView();
+    assert.match(html,/status-title result-third/);
+    assert.match(html,/咒狐胜利 &lt;img src=x&gt;/);
+    assert.match(html,/获胜玩家：2 号 狐 &lt;script&gt;。/);
+    assert.match(seatMarkup(html,1),/badge third">村民/);
+    assert.match(seatMarkup(html,1),/team-third/);
+    assert.match(seatMarkup(html,1),/原身份：盗贼/);
+    assert.doesNotMatch(seatMarkup(html,1),/>胜者</);
+    assert.match(seatMarkup(html,2),/badge third">胜者/);
+    assert.match(seatMarkup(html,3),/badge wolf">机械狼/);
+    assert.match(seatMarkup(html,3),/已学身份：预言家/);
+    assert.doesNotMatch(html,/<script>|<img src=x>/);
+  }
+  assert.match(ui.app.historyTable([{code:'123456',winner:'third',winnerLabel:'情侣胜利',round:2}]),/badge third">情侣胜利/);
+  assert.match(ui.app.historyTable([{code:'123456',winner:'future-faction',round:2}]),/结果待确认/);
+  assert.doesNotMatch(ui.app.historyTable([{code:'123456',winner:'future-faction',round:2}]),/平局/);
+});
+
+test('unknown private allegiances and relationships never add third-party colors or disclose partner identities',async()=>{
+  const ui=await frontend();
+  const game=gameView({myRole:'cupid',myTeam:null,canDuel:false,players:[
+    {id:'me',seat:1,name:'连线者',alive:true,role:'cupid',team:'third'},
+    {id:'partner',seat:2,name:'对象',alive:true,role:'cursedFox',team:'third'}],
+    privateInfo:{relationships:[{kind:'cupid',players:[{id:'me',seat:1,name:'连线者'},{id:'partner',seat:2,name:'对象 <img src=x>',role:'cursedFox',team:'third'}],objectiveKnown:false}]}});
+  putInRoom(ui.app,game);
+  assert.doesNotMatch(ui.app.roomView(),/lg-relationship-card|team-third|lg-identity-tag third/);
+  await ui.click({sidebarToggle:'tags'});
+  let html=ui.app.roomView();
+  assert.match(html,/lg-identity-tag muted">你的身份：丘比特/);
+  assert.match(html,/你连接的恋人/);
+  assert.match(html,/对象 &lt;img src=x&gt;/);
+  assert.doesNotMatch(html,/team-third|lg-identity-tag third|badge third|<img src=x>/);
+  assert.doesNotMatch(seatMarkup(html,2),/咒狐|公开身份/);
+  game.myRole='cursedFox';game.players[0].role='cursedFox';game.myTeam='third';ui.app.render();
+  assert.equal(ui.app.state.sidebar.tags,false,'a new private allegiance must close the private tags');
+  await ui.click({sidebarToggle:'tags'});
+  html=ui.app.roomView();
+  assert.match(seatMarkup(html,1),/team-third/);
+  assert.doesNotMatch(seatMarkup(html,2),/team-third/);
+  game.players[1].publicTeam='third';ui.app.state.sidebar.tags=false;
+  assert.match(seatMarkup(ui.app.roomView(),2),/team-third/);
+  assert.doesNotMatch(ui.app.roomView(),/lg-relationship-card/);
+  for(const mode of ['spectator','dead','replay']){
+    ui.app.state.room.isSpectator=mode==='spectator';game.players[0].alive=mode!=='dead';ui.app.state.replay=mode==='replay'?ui.app.state.room:null;ui.app.state.sidebar.tags=true;
+    assert.doesNotMatch(ui.app.roomView(),/lg-relationship-card|你的身份：(丘比特|咒狐)/);
+  }
 });
 
 test('required dream and fear actions cannot be skipped, but no legal target permits a pass', async () => {
@@ -798,4 +893,140 @@ test('real engine views accept magician and merchant UI payloads, then preserve 
   assert.equal(seer.role,'seer');
   assert.equal(seer.gift.used,true);
   assert.equal(engine.viewGame(raw,seer.id).privateInfo.results.length,1);
+});
+
+function advancedUiGame(roles,config={}){
+  const count=Object.values(roles).reduce((sum,n)=>sum+n,0);
+  return engine.createGame(Array.from({length:count},(_,i)=>({id:'advanced-'+i,name:'玩家'+(i+1),seat:i+1})),
+    {roles,victory:'all',sheriff:false,...config},{now:Date.now(),random:()=>0.999999});
+}
+function seekRealAction(game,actor,type,round=game.round){
+  for(let i=0;i<180;i++){
+    const view=engine.viewGame(game,actor.id);
+    if(game.round===round&&view.action?.type===type)return view;
+    assert.notEqual(game.phase,'finished','game ended before '+type);
+    assert.ok(game.round<=round,'passed requested round for '+type);
+    finishQuietStage(game);
+  }
+  assert.fail('missing real action '+type);
+}
+function showReal(ui,game,actor){
+  const view=engine.viewGame(game,actor.id);
+  ui.app.state.player={id:actor.id,name:actor.name};
+  putInRoom(ui.app,view);
+  return view;
+}
+function acceptReal(ui,game,actor){
+  assert.equal(ui.calls.at(-1).path,'/api/action?code=123456');
+  const payload=ui.calls.at(-1).body;
+  assert.doesNotThrow(()=>engine.act(game,actor.id,payload,game.deadline-1));
+  showReal(ui,game,actor);
+  return payload;
+}
+
+test('real first-night UI carries thief identity selection, private love and admiration, and a mechanical disguise',async()=>{
+  const ui=await frontend();
+  const game=advancedUiGame({wolf:1,mechanicalWolf:1,villager:2,cupid:1,lonelyGirl:1,thief:1,cursedFox:1,witch:1},{thiefChoices:['seer','guard']});
+  const byRole=role=>game.players.find(p=>p.role===role);
+  const thief=byRole('thief'),cupid=byRole('cupid'),girl=byRole('lonelyGirl'),fox=byRole('cursedFox'),machine=byRole('mechanicalWolf'),wolf=byRole('wolf'),villager=byRole('villager');
+  showReal(ui,game,thief);await ui.click({do:'night-actions'});
+  const card=ui.app.state.room.game.action.cards.find(c=>c.role==='seer');
+  await ui.click({cardId:card.id});await ui.click({action:'confirm'});acceptReal(ui,game,thief);
+  assert.match(ui.app.roomView(),/已确认：选择身份牌：预言家/);
+  engine.advance(game,game.deadline);
+  assert.equal(thief.role,'seer');
+  assert.equal(thief.originalRole,'thief');
+
+  seekRealAction(game,cupid,'cupid');showReal(ui,game,cupid);
+  await ui.click({target:wolf.id});await ui.click({target:villager.id});await ui.click({action:'confirm'});acceptReal(ui,game,cupid);
+  assert.equal(ui.app.state.room.game.myTeam,null);
+  showReal(ui,game,girl);
+  await ui.click({target:fox.id});await ui.click({action:'confirm'});acceptReal(ui,game,girl);
+  engine.advance(game,game.deadline);
+  for(const actor of [cupid,girl,wolf,villager]){
+    showReal(ui,game,actor);
+    assert.equal(ui.app.state.room.game.myTeam,null);
+    assert.match(ui.app.roomView(),/关系不会公开对方的身份或阵营/);
+    assert.doesNotMatch(ui.app.roomView(),/lg-identity-tag third|team-third/);
+  }
+  showReal(ui,game,fox);
+  assert.doesNotMatch(ui.app.roomView(),/你的崇拜对象|你连接的恋人|你的恋人/);
+
+  seekRealAction(game,machine,'mechanicalWolf');showReal(ui,game,machine);
+  await ui.click({target:cupid.id});await ui.click({action:'confirm'});acceptReal(ui,game,machine);
+  engine.advance(game,game.deadline);showReal(ui,game,machine);
+  assert.match(ui.app.roomView(),/学习对象身份：丘比特/);
+  assert.match(ui.app.roomView(),/只取得该身份伪装，不复制其主动或被动技能/);
+  assert.equal(ui.app.state.room.game.myRole,'mechanicalWolf');
+  assert.equal(ui.app.state.cardId,null);
+});
+
+test('real mechanical extra knife UI and witch UI select independent victims in the same night',async()=>{
+  const ui=await frontend();
+  const game=advancedUiGame({wolf:1,mechanicalWolf:1,witch:1,guard:1,villager:4});
+  const machine=game.players.find(p=>p.role==='mechanicalWolf'),wolf=game.players.find(p=>p.role==='wolf'),witch=game.players.find(p=>p.role==='witch');
+  const victims=game.players.filter(p=>p.role==='villager').slice(0,2);
+  seekRealAction(game,machine,'mechanicalWolf');
+  engine.act(game,machine.id,{type:'mechanicalWolf',targetId:wolf.id,round:1,turnDeadline:game.deadline},game.deadline-1);
+  seekRealAction(game,machine,'vote');
+  for(const p of game.players.filter(p=>p.id!==wolf.id))engine.act(game,p.id,{type:'vote',targetId:wolf.id,turnDeadline:game.deadline},game.deadline-1);
+  engine.advance(game,game.deadline);
+  seekRealAction(game,machine,'wolf',2);showReal(ui,game,machine);await ui.click({do:'night-actions'});
+  assert.equal(ui.app.state.room.game.action.canSecondTarget,true);
+  await ui.click({target:victims[0].id});await ui.click({secondTarget:victims[1].id});await ui.click({action:'confirm'});
+  const attacks=acceptReal(ui,game,machine);
+  assert.equal(attacks.secondTargetId,victims[1].id);
+  assert.match(ui.app.roomView(),/额外袭击/);
+  engine.advance(game,game.deadline);
+  seekRealAction(game,witch,'witch');showReal(ui,game,witch);
+  assert.deepEqual(ui.app.state.room.game.privateInfo.nightVictims.map(p=>p.id),victims.map(p=>p.id));
+  assert.match(ui.app.roomView(),new RegExp('今夜被刀：'+victims[0].seat+' 号'));
+  await ui.click({target:victims[1].id});await ui.click({action:'save'});
+  assert.equal(acceptReal(ui,game,witch).targetId,victims[1].id);
+  while(game.phase==='night')engine.advance(game,game.deadline);
+  assert.equal(victims[0].alive,false);
+  assert.equal(victims[1].alive,true);
+  assert.equal(machine.mechanical.used,true);
+  assert.equal(witch.potions.save,false);
+});
+
+for(const [learnedRole,type,skill] of [['seer','mechanicalSkill','seer'],['witch','mechanicalSkill','poison'],['guard','mechanicalGuard','guard']]){
+  test('real mechanical '+skill+' appears on the following night and accepts its UI target',async()=>{
+    const ui=await frontend();
+    const game=advancedUiGame({wolf:1,mechanicalWolf:1,villager:2,witch:1,guard:1,seer:1});
+    const machine=game.players.find(p=>p.role==='mechanicalWolf'),subject=game.players.find(p=>p.role===learnedRole),target=game.players.find(p=>p.role==='villager');
+    seekRealAction(game,machine,'mechanicalWolf');
+    engine.act(game,machine.id,{type:'mechanicalWolf',targetId:subject.id,round:1,turnDeadline:game.deadline},game.deadline-1);
+    seekRealAction(game,machine,type,2);showReal(ui,game,machine);await ui.click({do:'night-actions'});
+    assert.equal(ui.app.state.room.game.action.skill,skill);
+    assert.equal(ui.app.state.room.game.myRole,'mechanicalWolf');
+    assert.equal(ui.app.state.room.game.privateInfo.learnedRole,learnedRole);
+    assert.match(ui.app.roomView(),new RegExp('学习对象身份：'+engine.ROLE_INFO[learnedRole].name));
+    await ui.click({target:target.id});await ui.click({action:'confirm'});
+    assert.equal(acceptReal(ui,game,machine).type,type);
+    assert.match(ui.app.roomView(),/已确认：对/);
+  });
+}
+
+test('a genuinely exiled pufferfish still gets the post-vote UI and its confirmed skill reaches the engine',async()=>{
+  const ui=await frontend();
+  const game=advancedUiGame({wolf:2,villager:3,pufferfish:1,crow:1,whiteCat:1});
+  const puffer=game.players.find(p=>p.role==='pufferfish'),wolf=game.players.find(p=>p.role==='wolf');
+  seekRealAction(game,puffer,'vote');
+  const voters=game.players.filter(p=>p.id!==puffer.id&&p.role!=='whiteCat');
+  for(const p of voters)engine.act(game,p.id,{type:'vote',targetId:puffer.id,turnDeadline:game.deadline},game.deadline-1);
+  engine.act(game,puffer.id,{type:'vote',targetId:wolf.id,turnDeadline:game.deadline},game.deadline-1);
+  engine.advance(game,game.deadline);
+  assert.equal(game.phase,'pufferfish');
+  assert.equal(game.lastExile.id,puffer.id);
+  assert.ok(game.pendingPufferfishDeaths.includes(puffer.id));
+  showReal(ui,game,puffer);
+  assert.equal(ui.app.state.room.game.actionable,true);
+  assert.match(ui.app.roomView(),/data-action="use"/);
+  await ui.click({action:'use'});
+  assert.equal(acceptReal(ui,game,puffer).choice,'use');
+  if(game.phase==='pufferfish')engine.advance(game,game.deadline);
+  assert.equal(puffer.pufferfishUsed,true);
+  assert.equal(puffer.alive,false);
+  for(const p of voters)assert.equal(p.alive,false);
 });

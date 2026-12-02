@@ -14,6 +14,9 @@ const config = {
 };
 const wolfRoles = new Set(['wolf', 'wolfKing', 'whiteWolfKing']);
 
+const thirdWaveRoles = ['gargoyle', 'evilKnight', 'bear', 'whiteCat', 'pufferfish', 'mirrorGirl', 'crow',
+  'pureWhiteGirl', 'wolfShaman', 'mechanicalWolf', 'cupid', 'lonelyGirl', 'thief', 'cursedFox'];
+
 async function setup(t, backend, { durable = false } = {}) {
   let now = 1_800_000_000_000;
   let origin = 'https://roles.example';
@@ -1092,5 +1095,157 @@ for (const backend of ['node', 'cloud']) {
     const replay = (await c.request('/api/history/' + code, { token: people[0].token })).data.room;
     for (const [role, count] of Object.entries(expandedConfig.roles)) assert.equal(replay.config.roles[role], count);
     assert.equal(replay.game.players.filter(p => p.role).length, 14);
+  });
+}
+
+for (const backend of ['node', 'cloud']) {
+  test(`${backend} starts all fourteen new identities at the configured seat count without exposing private state`, async t => {
+    const c = await setup(t, backend);
+    const roles = { wolf: 1, villager: 1, seer: 1, witch: 1, ...Object.fromEntries(thirdWaveRoles.map(role => [role, 1])) };
+    const { people, code } = await makeGame(c, { roles, victory: 'all', sheriff: false, thiefChoices: ['villager', 'seer'] });
+    assert.equal(people.length, 18, 'the two thief options must not create two extra seats');
+    assert.deepEqual(new Set(people.map(person => person.role)), new Set(Object.keys(roles)));
+    for (const person of people) {
+      const g = (await c.request('/api/room', { token: person.token })).data.room.game;
+      assert.equal(g.players.length, 18);
+      assert.equal(g.myRole, person.role);
+      assert.equal(g.phase, 'night');
+      assert.equal(g.phaseLabel, '盗贼行动');
+      for (const secret of ['night', 'actions', 'investigations', 'audit', 'factionId', 'winnerIds']) {
+        assert.equal(Object.hasOwn(g, secret), false, `${person.role}: ${secret} cannot leak before the game ends`);
+      }
+      for (const other of g.players) {
+        assert.equal(Object.hasOwn(other, 'objective'), false);
+        assert.equal(Object.hasOwn(other, 'factionId'), false);
+        assert.equal(Object.hasOwn(other, 'idolId'), false);
+        assert.equal(Object.hasOwn(other, 'loverId'), false);
+        assert.equal(Object.hasOwn(other, 'learnedRole'), false);
+      }
+    }
+    const observer = await c.session('新角色旁观者');
+    assert.equal((await c.request('/api/join', { token: observer.token, body: { code } })).status, 200);
+    const watched = (await c.request('/api/room?code=' + code, { token: observer.token })).data.room;
+    assert.equal(watched.isSpectator, true);
+    assert.equal(watched.game.myRole, null);
+    assert.equal(watched.game.action, null);
+    assert.deepEqual(watched.game.privateInfo, {});
+    assert.ok(watched.game.players.every(p => p.role === undefined));
+    assert.equal((await c.request('/api/action?code=' + code, { token: observer.token,
+      body: { type: 'thief', cardId: 'seer' } })).status, 403);
+  });
+
+  test(`${backend} credits exact third-party winners and preserves their named outcome across a restart`, async t => {
+    const c = await setup(t, backend, { durable: true });
+    const { people, code } = await makeGame(c, {
+      roles: { wolf: 2, villager: 2, seer: 1, cupid: 1, lonelyGirl: 1, cursedFox: 1 },
+      victory: 'all', sheriff: false,
+    });
+    const winners = people.filter(p => ['cursedFox', 'lonelyGirl'].includes(p.role)).map(p => p.player.id);
+    // Isolate transport/accounting: the engine's relationship and win-condition
+    // tests independently verify how this exact winner set is produced.
+    c.editRoom(code, ({ game }) => {
+      game.phase = 'finished'; game.winner = 'third'; game.winnerLabel = '咒狐获胜';
+      game.winnerIds = [...winners]; game.factionId = 'fox'; game.deadline = null;
+    });
+    const read = async () => {
+      const response = await c.request('/api/stats', { token: people[0].token });
+      assert.equal(response.status, 200);
+      for (const person of people) {
+        const stat = response.data.standings.find(p => p.id === person.player.id);
+        assert.equal(stat.games, 1);
+        assert.equal(stat.wins, winners.includes(person.player.id) ? 1 : 0, person.role);
+        assert.equal(stat.winRate, winners.includes(person.player.id) ? 100 : 0, person.role);
+      }
+      const history = (await c.request('/api/history', { token: people[0].token })).data.history;
+      const summary = history.find(g => g.code === code);
+      assert.equal(summary.winner, 'third');
+      assert.equal(summary.winnerLabel, '咒狐获胜');
+      const replay = (await c.request('/api/history/' + code, { token: people[0].token })).data.room.game;
+      assert.equal(replay.winnerLabel, '咒狐获胜');
+      assert.deepEqual(new Set(replay.winnerIds), new Set(winners));
+      assert.ok(replay.players.every(p => p.role), 'completed replay reveals every role');
+    };
+    await read();
+    await c.reloadHandler();
+    await read();
+  });
+}
+
+for (const backend of ['node', 'cloud']) {
+  test(`${backend} durably separates thief selection, secret relationships and mechanical learning`, async t => {
+    const c = await setup(t, backend, { durable: true });
+    const { people } = await makeGame(c, {
+      roles: { wolf: 2, villager: 3, seer: 1, witch: 1, guard: 1, mechanicalWolf: 1,
+        cupid: 1, lonelyGirl: 1, thief: 1, cursedFox: 1 },
+      victory: 'all', sheriff: false, thiefChoices: ['wolf', 'seer'],
+    });
+    const byRole = role => people.find(p => p.role === role);
+    const thief = byRole('thief'), cupid = byRole('cupid'), girl = byRole('lonelyGirl');
+    const mechanical = byRole('mechanicalWolf'), wolf = byRole('wolf'), civilian = byRole('villager');
+    let room = await roomFor(c, thief);
+    assert.equal(room.game.action.type, 'thief');
+    assert.equal(room.players.length, 13);
+    const cards = room.game.action.cards;
+    assert.equal(cards.length, 2);
+    const forbidden = cards.find(card => card.role === 'seer'), permitted = cards.find(card => card.role === 'wolf');
+    assert.equal(forbidden.allowed, false);
+    assert.equal(permitted.allowed, true);
+    assert.equal((await c.request('/api/action', { token: thief.token,
+      body: { type: 'thief', cardId: forbidden.id } })).status, 400);
+    assert.equal((await c.request('/api/action', { token: thief.token,
+      body: { type: 'thief', cardId: permitted.id } })).status, 200);
+    await c.reloadHandler();
+    room = await roomFor(c, thief);
+    assert.equal(room.game.myRole, 'thief', 'selection resolves only at the deadline');
+    assert.equal(room.game.action.selected.cardId, permitted.id);
+    const thiefDeadline = room.game.action.deadline;
+    c.setNow(thiefDeadline);
+    assert.equal((await roomFor(c, thief)).game.myRole, 'wolf');
+
+    room = await reachAbility(c, cupid, 'cupid');
+    assert.deepEqual(room.game.nightStages.map(stage => stage.type), ['cupid', 'lonelyGirl']);
+    const relationDeadline = room.game.action.deadline;
+    assert.equal((await c.request('/api/action', { token: cupid.token,
+      body: { type: 'cupid', targetId: wolf.player.id, secondTargetId: civilian.player.id } })).status, 200);
+    assert.equal((await c.request('/api/action', { token: girl.token,
+      body: { type: 'lonelyGirl', targetId: girl.player.id } })).status, 400);
+    assert.equal((await c.request('/api/action', { token: girl.token,
+      body: { type: 'lonelyGirl', targetId: byRole('cursedFox').player.id } })).status, 200);
+    await c.reloadHandler();
+    assert.equal((await roomFor(c, cupid)).game.action.selected.secondTargetId, civilian.player.id);
+    assert.equal((await roomFor(c, girl)).game.action.selected.targetId, byRole('cursedFox').player.id);
+    c.setNow(relationDeadline);
+    for (const person of [cupid, girl, wolf, civilian]) {
+      const g = (await roomFor(c, person)).game;
+      assert.equal(g.myTeam, null, 'relationship colors must not reveal the hidden objective');
+      assert.ok(g.privateInfo.relationships.length > 0);
+      for (const relationship of g.privateInfo.relationships) {
+        assert.equal(relationship.objectiveKnown, false);
+        assert.equal(Object.hasOwn(relationship, 'team'), false);
+        for (const target of relationship.players) {
+          assert.equal(Object.hasOwn(target, 'role'), false);
+          assert.equal(Object.hasOwn(target, 'team'), false);
+        }
+      }
+    }
+    assert.equal((await roomFor(c, byRole('cursedFox'))).game.privateInfo.relationships, undefined,
+      'the idol must not learn it was chosen');
+    assert.equal((await roomFor(c, byRole('witch'))).game.privateInfo.relationships, undefined);
+
+    room = await reachAbility(c, mechanical, 'mechanicalWolf');
+    const learnedTarget = byRole('witch').player.id;
+    assert.equal((await c.request('/api/action', { token: mechanical.token,
+      body: { type: 'mechanicalWolf', targetId: learnedTarget, round: room.game.round, turnDeadline: room.game.action.deadline } })).status, 200);
+    await c.reloadHandler();
+    room = await roomFor(c, mechanical);
+    assert.equal(room.game.myRole, 'mechanicalWolf');
+    assert.equal(room.game.action.selected.targetId, learnedTarget);
+    assert.equal((await c.request('/api/action', { token: mechanical.token,
+      body: { type: 'mechanicalWolf', targetId: learnedTarget, round: room.game.round, turnDeadline: room.game.action.deadline - 1 } })).status, 400);
+    c.setNow(room.game.action.deadline);
+    room = await roomFor(c, mechanical);
+    assert.equal(room.game.myRole, 'mechanicalWolf', 'learning must not turn the wolf into its disguise');
+    assert.ok(room.game.privateInfo.skillMessages.some(message => message.text.includes('女巫')));
+    assert.equal((await roomFor(c, byRole('witch'))).game.privateInfo.mechanical, undefined);
   });
 }
