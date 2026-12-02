@@ -679,7 +679,7 @@ test('third-party results use the exact label and winners in live finish, histor
     assert.match(html,/status-title result-third/);
     assert.match(html,/咒狐胜利 &lt;img src=x&gt;/);
     assert.match(html,/获胜玩家：2 号 狐 &lt;script&gt;。/);
-    assert.match(seatMarkup(html,1),/badge third">村民/);
+    assert.match(seatMarkup(html,1),/badge villager">村民/);
     assert.match(seatMarkup(html,1),/team-third/);
     assert.match(seatMarkup(html,1),/原身份：盗贼/);
     assert.doesNotMatch(seatMarkup(html,1),/>胜者</);
@@ -693,7 +693,7 @@ test('third-party results use the exact label and winners in live finish, histor
   assert.doesNotMatch(ui.app.historyTable([{code:'123456',winner:'future-faction',round:2}]),/平局/);
 });
 
-test('unknown private allegiances and relationships never add third-party colors or disclose partner identities',async()=>{
+test('visible special identities stay purple without disclosing secret allegiances or partner identities',async()=>{
   const ui=await frontend();
   const game=gameView({myRole:'cupid',myTeam:null,canDuel:false,players:[
     {id:'me',seat:1,name:'连线者',alive:true,role:'cupid',team:'third'},
@@ -703,11 +703,12 @@ test('unknown private allegiances and relationships never add third-party colors
   assert.doesNotMatch(ui.app.roomView(),/lg-relationship-card|team-third|lg-identity-tag third/);
   await ui.click({sidebarToggle:'tags'});
   let html=ui.app.roomView();
-  assert.match(html,/lg-identity-tag muted">你的身份：丘比特/);
+  assert.match(html,/lg-identity-tag third">你的身份：丘比特/);
+  assert.match(seatMarkup(html,1),/team-third/);
   assert.match(html,/你连接的恋人/);
   assert.match(html,/对象 &lt;img src=x&gt;/);
-  assert.doesNotMatch(html,/team-third|lg-identity-tag third|badge third|<img src=x>/);
-  assert.doesNotMatch(seatMarkup(html,2),/咒狐|公开身份/);
+  assert.doesNotMatch(html,/第三方阵营|<img src=x>/);
+  assert.doesNotMatch(seatMarkup(html,2),/咒狐|公开身份|team-third/);
   game.myRole='cursedFox';game.players[0].role='cursedFox';game.myTeam='third';ui.app.render();
   assert.equal(ui.app.state.sidebar.tags,false,'a new private allegiance must close the private tags');
   await ui.click({sidebarToggle:'tags'});
@@ -947,7 +948,10 @@ test('real first-night UI carries thief identity selection, private love and adm
     showReal(ui,game,actor);
     assert.equal(ui.app.state.room.game.myTeam,null);
     assert.match(ui.app.roomView(),/关系不会公开对方的身份或阵营/);
-    assert.doesNotMatch(ui.app.roomView(),/lg-identity-tag third|team-third/);
+    if(!ui.app.state.sidebar.tags)await ui.click({sidebarToggle:'tags'});
+    const tone=['cupid','lonelyGirl'].includes(actor.role)?'third':actor.role==='wolf'?'wolf':'villager';
+    assert.match(ui.app.roomView(),new RegExp('lg-identity-tag '+tone+'">你的身份：'));
+    assert.doesNotMatch(ui.app.roomView(),/<span class="badge (?:good|wolf|third)">(?:好人|狼人|第三方)阵营<\/span>/);
   }
   showReal(ui,game,fox);
   assert.doesNotMatch(ui.app.roomView(),/你的崇拜对象|你连接的恋人|你的恋人/);

@@ -1244,7 +1244,7 @@ test('cupid confirms two different lovers, can include self, and cannot submit a
   assert.deepEqual(actions(ui).at(-1).body,{type:'cupid',targetId:'me',secondTargetId:'target',round:1,turnDeadline:game.deadline});
   game.action.selected={targetId:'me',secondTargetId:'target'};game.submitted=true;ui.putInRoom(game);
   assert.match(ui.html(),/已确认：连接 1 号 测试玩家 与 2 号 目标玩家/);
-  assert.doesNotMatch(ui.html(),/data-action="skip"|lg-identity-tag third/);
+  assert.doesNotMatch(ui.html(),/data-action="skip"|第三方阵营/);
 });
 
 test('mechanical wolf keeps its true identity and uses each learned skill without pretending to copy unsupported abilities',async()=>{
