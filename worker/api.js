@@ -1,4 +1,4 @@
-import { STANDARD_CONFIG, validateConfig, createGame, act, canChat, isWolfRole } from '../web/engine.js';
+import { STANDARD_CONFIG, validateConfig, createGame, act, canChat, playerWon } from '../web/engine.js';
 import { activeRoom, allowAction, capacity, deathTurn, dropMember, enterRoom, gameView, hasSeat, isWatcher, kickMember, memberships, messagesFor, placeSeat, requireSeat, selectRoom, synchronizeSeats, updateRoom } from '../server/room-members.mjs';
 import { withState } from './store.js';
 
@@ -69,7 +69,7 @@ function recordFinished(state, room, now) {
     let stat = state.standings.get(p.id);
     if (!stat) state.standings.set(p.id, stat = { id: p.id, name: p.name, wins: 0, games: 0, winRate: 0, updatedAt: now });
     stat.games++;
-    if ((isWolfRole(p.role) ? 'wolf' : 'good') === room.game.winner) stat.wins++;
+    if (playerWon(room.game, p.id)) stat.wins++;
     stat.winRate = Math.round(stat.wins / stat.games * 100);
     stat.updatedAt = now;
   }
@@ -172,7 +172,7 @@ function handleState(state, request, body, context) {
   if (request.method === 'GET') {
     if (path === '/api/room') return { body: { room: serialize(state, room, session, now), memberships: memberships(state.rooms, session.id) } };
     if (path === '/api/rooms') return { body: { rooms: [...state.rooms.values()].filter(r => r.visibility === 'public' && !r.game).map(r => ({ code: r.code, name: r.name, playerCount: r.players.length, capacity: capacity(r), config: r.config, phase: 'waiting', matchmaking: r.matchmaking })) } };
-    if (path === '/api/history') return { body: { history: [...state.histories.values()].filter(h => visibleHistory(h, session)).sort((a, b) => b.endedAt - a.endedAt).map(h => ({ code: h.code, name: h.name, winner: h.game.winner, round: h.game.round, endedAt: h.endedAt })) } };
+    if (path === '/api/history') return { body: { history: [...state.histories.values()].filter(h => visibleHistory(h, session)).sort((a, b) => b.endedAt - a.endedAt).map(h => ({ code: h.code, name: h.name, winner: h.game.winner, ...(h.game.winnerLabel ? { winnerLabel: h.game.winnerLabel } : {}), round: h.game.round, endedAt: h.endedAt })) } };
     if (/^\/api\/history\/\d{6}$/.test(path)) {
       const h = state.histories.get(path.split('/').at(-1));
       if (!h || !visibleHistory(h, session)) throw fail('对局记录不存在', 404);
