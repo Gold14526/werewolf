@@ -272,6 +272,11 @@ body {
 .wolf-history ol > li + li { margin-top: .65em; }
 .lg-background .seat-status .afk { background: #865514; color: #fff; }
 .lg-background .avatar { width: 36px; height: 36px; margin: 0 auto 5px; font-size: 18px; overflow: hidden; }
+.lg-background .avatar.team-good { background: #e7f2fc; color: #1767a6; }
+.lg-background .avatar.team-wolf { background: #fff0f2; color: #92273b; }
+.lg-background .avatar.team-third { background: #f1e8f8; color: #70428c; }
+.badge.third { background: #8046a2; color: #fff; }
+.result-third { color: #8046a2; }
 .lg-background .avatar svg,
 .lg-background .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .lg-seat-button {
@@ -301,9 +306,18 @@ body {
 .lg-ability-choices { min-width: 0; margin: 14px 0; padding: 4px 11px 0; border: 1px solid #d7e7f2; border-radius: 3px; }
 .lg-ability-choices legend { padding: 0 5px; color: #476076; font-size: 14px; }
 .lg-ability-choices .targets { margin-top: 6px; }
+.lg-thief-choices { min-width: 0; margin: 14px 0; padding: 12px; border: 1px solid #dce0e4; border-radius: 3px; }
+.lg-thief-choices[hidden] { display: none; }
+.lg-thief-choices legend { padding: 0 5px; font-size: 14px; }
+.lg-thief-choices .form-row { margin-top: 12px; }
+.lg-card-choices .target { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .lg-gift-card { margin: 12px 0; padding: 12px; border: 1px solid #ded2e7; border-radius: 3px; background: #faf7fc; color: #54396b; }
 .lg-gift-card > .badge { margin-left: 7px; }
 .lg-gift-card p { margin-bottom: 0; }
+.lg-relationship-card,
+.lg-learned-skill { margin: 12px 0; padding: 11px 12px; border: 1px solid #dce0e4; border-radius: 3px; background: #f8f9fa; overflow-wrap: anywhere; }
+.lg-relationship-card p,
+.lg-learned-skill p { margin: 5px 0 0; }
 .lg-skill-messages { padding-left: 20px; font-size: 13px; overflow-wrap: anywhere; }
 .role-counters .counter-item { min-width: 0; }
 .role-counters .counter-item button,
@@ -362,7 +376,10 @@ body {
 .lg-room-tags > .lg-count-tag { background: #526578; }
 .lg-room-tags > .lg-rule-tag { background: #267b70; }
 .lg-room-tags > .lg-time-tag { background: #2a729b; font-variant-numeric: tabular-nums; }
-.lg-tags > .lg-identity-tag { background: #8046a2; font-weight: 700; }
+.lg-tags > .lg-identity-tag { background: #6c757d; font-weight: 700; }
+.lg-tags > .lg-identity-tag.good { background: #087cdd; }
+.lg-tags > .lg-identity-tag.wolf { background: #dc3545; }
+.lg-tags > .lg-identity-tag.third { background: #8046a2; }
 .lg-reference-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 0; font-size: 16px; }
 .lg-reference-links button,
 .lg-reference-links a { display: inline-flex; align-items: center; gap: 4px; color: #3498db; }

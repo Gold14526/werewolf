@@ -12,55 +12,109 @@ export const ROLE_INFO = Object.freeze({
   guard: { name: '守卫', team: 'good', description: '每晚守护一人，不能连续守护同一人；同守同救仍会死亡。' },
   dreamer: { name: '摄梦人', team: 'good', description: '每晚必须选择另一名玩家梦游，使其免疫当夜伤害；连续两夜梦到同一实际目标，或摄梦人夜间死亡，梦游者死亡且不能发动死亡技能。超时自动选择合法目标。' },
   magician: { name: '魔术师', team: 'good', description: '每晚可交换两个座位当夜后续技能的作用目标，身份不变；每个座位全局最多参与一次交换。恐惧和被动死亡链不受交换影响。' },
-  demonHunter: { name: '猎魔人', team: 'good', description: '从第二夜起可狩猎另一名玩家：狼人出局，好人则自己出局。免疫毒药；守护和解药不能抵挡狩猎，梦游保护可以。' },
+  demonHunter: { name: '猎魔人', team: 'good', description: '从第二夜起可狩猎另一名玩家：狼人出局，非狼人则自己出局。免疫毒药；守护和解药不能抵挡狩猎，梦游保护可以。' },
   gravekeeper: { name: '守墓人', team: 'good', description: '从第二夜起获知上一白天实际被投票放逐者的真实阵营；没有放逐或当夜技能被封锁时不获得新信息。' },
-  miracleMerchant: { name: '奇迹商人', team: 'good', description: '全局可赠予另一名玩家一次查验、毒药或守护。好人可当夜或之后使用一次；送给任何狼人则不授予技能，商人夜末反噬死亡。' },
+  miracleMerchant: { name: '奇迹商人', team: 'good', description: '全局可赠予另一名玩家一次查验、毒药或守护。非狼玩家（含咒狐）可当夜或之后使用一次；送给任何狼人则不授予技能，商人夜末反噬死亡。' },
   nightmare: { name: '噩梦之影', team: 'wolf', description: '每晚必须恐惧另一名玩家，封锁其当夜主动技能，不能连续恐惧同一人。恐惧到狼人则整队当夜不能袭击；首夜恐惧后才与狼队互认。' },
   wolfBeauty: { name: '狼美人', team: 'wolf', description: '每晚可魅惑另一名玩家，不能连续魅惑同一人。自己死亡时对方殉情且不能发动死亡技能；骑士决斗不触发殉情。不能自爆或主动自刀。' },
   bloodMoonApostle: { name: '血月使徒', team: 'wolf', description: '自爆进入下一夜，并封印该夜全部好人主动技能。若作为最后一名狼人被投票放逐，公开身份延命至下一夜结束，可留下最后一刀。' },
-  hiddenWolf: { name: '隐狼', team: 'wolf', description: '知道其他狼人，其他狼人不知道隐狼。查验显示好人；其他狼人全部出局后才接管狼刀和狼聊，不能自爆。真实阵营始终为狼人。' },
+  hiddenWolf: { name: '隐狼', team: 'wolf', description: '知道其他狼人，普通狼队不知道隐狼。查验显示好人；通常参加狼刀的狼人全部出局后，与其他后备狼共同接管狼刀和狼聊，不能自爆。底牌始终为狼人。' },
+  gargoyle: { name: '石像鬼', team: 'wolf', description: '每夜查验一名玩家的具体身份，与狼队互不知情；普通刀狼全部出局后接管狼刀，不能自爆。' },
+  evilKnight: { name: '恶灵骑士', team: 'wolf', description: '参与狼队袭击，不能自爆。一般夜间伤害无效；全局可反伤一次，从当夜预言家式查验或毒药的施术者中按查验优先、同类座位顺序确定。' },
+  bear: { name: '熊', team: 'good', description: '天亮时若仍存活，公开相邻的左右存活玩家中是否存在狼人；跳过出局座位，按座位环绕。' },
+  whiteCat: { name: '白猫', team: 'good', description: '首次受到死亡时翻牌延命，保留发言和投票，到约定的放逐投票结束后正式离场。' },
+  pufferfish: { name: '河豚', team: 'good', description: '放逐投票结束后可全局一次翻牌，带走本轮投给自己的玩家；被狼刀杀死后，使狼美人当日的魅惑失效。' },
+  mirrorGirl: { name: '魔镜少女', team: 'good', description: '每晚查验一名玩家的具体身份，整局不能重复选择同一人；查验咒狐不会使其死亡。' },
+  crow: { name: '乌鸦', team: 'good', description: '每夜可诅咒一人，使其翌日放逐投票及平票复投额外增加一票；不可连续两夜选择同一人。' },
+  pureWhiteGirl: { name: '纯白之女', team: 'good', description: '每夜查验具体身份，从第二夜起查验到狼人可使其在夜末死亡。' },
+  wolfShaman: { name: '狼巫', team: 'wolf', description: '参与狼队袭击；狼刀后查验一名非已知狼队友的具体身份，从第二夜起查验到纯白之女可使其在夜末死亡。' },
+  mechanicalWolf: { name: '机械狼', team: 'wolf', description: '与狼队互不知情，全局一次学习另一名玩家，获得身份伪装及规定范围内的技能；普通刀狼全部出局后接管狼刀，不能自爆。' },
+  cupid: { name: '丘比特', team: 'good', description: '首夜连接两名不同玩家成为情侣，任一方出局则另一方殉情。两人同阵营时跟随该阵营，异阵营时与情侣组成独立第三方。' },
+  lonelyGirl: { name: '孤独少女', team: 'good', description: '首夜选择另一名玩家作为榜样，跟随其获胜目标；不知道对方身份，查验始终为好人，屠边时计为村民。' },
+  thief: { name: '盗贼', team: 'good', description: '首夜先从两张额外候选身份中选择一张，候选牌中有狼人时必须选择狼人；之后按所选身份行动。' },
+  cursedFox: { name: '咒狐', team: 'third', description: '独立第三方，免疫狼刀；被预言家式查验时死亡，魔镜少女查验不致死。好人或狼人达成胜利条件时，若仍存活则截获胜利。' },
 });
 
 export const STANDARD_CONFIG = Object.freeze({
-  roles: Object.freeze({ wolf: 4, wolfKing: 0, whiteWolfKing: 0, villager: 4, seer: 1, witch: 1, hunter: 1, guard: 1, fool: 0, knight: 0, dreamer: 0, magician: 0, demonHunter: 0, gravekeeper: 0, miracleMerchant: 0, nightmare: 0, wolfBeauty: 0, bloodMoonApostle: 0, hiddenWolf: 0 }),
+  roles: Object.freeze({ wolf: 4, wolfKing: 0, whiteWolfKing: 0, villager: 4, seer: 1, witch: 1, hunter: 1, guard: 1, fool: 0, knight: 0, dreamer: 0, magician: 0, demonHunter: 0, gravekeeper: 0, miracleMerchant: 0, nightmare: 0, wolfBeauty: 0, bloodMoonApostle: 0, hiddenWolf: 0, gargoyle: 0, evilKnight: 0, bear: 0, whiteCat: 0, pufferfish: 0, mirrorGirl: 0, crow: 0, pureWhiteGirl: 0, wolfShaman: 0, mechanicalWolf: 0, cupid: 0, lonelyGirl: 0, thief: 0, cursedFox: 0 }),
   victory: 'side', nightSeconds: 75, otherNightSeconds: 30, witchSelfSave: 'first', shuffleSeats: false, daySeconds: 90, sheriff: true,
 });
 
 const LEGACY_NIGHT_PHASES = ['guard', 'wolf', 'seer', 'witch'];
-const NIGHT_PHASES = ['nightmare', 'magician', 'miracleMerchant', 'dreamer', 'guard', 'wolf', 'wolfBeauty', 'seer', 'witch', 'demonHunter', 'gravekeeper', 'luckySkill'];
+const THIRD_EXPANSION_ROLES = ['gargoyle', 'evilKnight', 'bear', 'whiteCat', 'pufferfish', 'mirrorGirl', 'crow', 'pureWhiteGirl', 'wolfShaman', 'mechanicalWolf', 'cupid', 'lonelyGirl', 'thief', 'cursedFox'];
+const NIGHT_PHASES = ['thief', 'cupid', 'lonelyGirl', 'nightmare', 'magician', 'miracleMerchant', 'mechanicalWolf', 'dreamer', 'guard', 'mechanicalGuard', 'wolf', 'wolfBeauty', 'seer', 'witch', 'demonHunter', 'gravekeeper', 'gargoyle', 'mirrorGirl', 'crow', 'pureWhiteGirl', 'wolfShaman', 'mechanicalSkill', 'luckySkill'];
 const NIGHT_GROUPS = [
   ['nightmare'], ['magician'], ['miracleMerchant'], ['dreamer', 'guard'], ['wolf'],
   ['wolfBeauty', 'seer', 'witch', 'demonHunter', 'gravekeeper'], ['luckySkill'],
+];
+const EXPANDED_NIGHT_GROUPS = [
+  ['thief'], ['cupid', 'lonelyGirl'], ['nightmare'], ['magician'], ['miracleMerchant', 'mechanicalWolf'],
+  ['dreamer', 'guard', 'mechanicalGuard'], ['wolf'],
+  ['wolfBeauty', 'seer', 'witch', 'demonHunter', 'gravekeeper', 'gargoyle', 'mirrorGirl', 'crow', 'pureWhiteGirl', 'wolfShaman', 'mechanicalSkill'], ['luckySkill'],
 ];
 const VOTE_PHASES = ['vote', 'sheriff_vote'];
 const INACTIVITY_MS = 60_000;
 const AFK_SPEECH_MS = 2_000;
 const SPEECH_PHASES = ['discussion', 'lastwords', 'sheriff_speech'];
 export const isWolfRole = role => ROLE_INFO[role]?.team === 'wolf';
-export const isPackWolfRole = role => isWolfRole(role) && role !== 'hiddenWolf';
+export const isPackWolfRole = role => isWolfRole(role) && !['hiddenWolf', 'gargoyle', 'mechanicalWolf'].includes(role);
+export function playerObjective(game, id, visited = new Set()) {
+  const actor = player(game, id);
+  if (!actor || visited.has(id)) return { team: 'good', factionId: 'good' };
+  if (actor.role === 'lonelyGirl' && actor.admirationTargetId) {
+    return playerObjective(game, actor.admirationTargetId, new Set([...visited, id]));
+  }
+  const lovers = game.lovers;
+  if (lovers && (lovers.cupidId === id || lovers.ids.includes(id))) {
+    return { team: lovers.team, factionId: lovers.team === 'third' ? `lovers:${lovers.cupidId}` : lovers.team };
+  }
+  if (actor.role === 'cursedFox') return { team: 'third', factionId: `fox:${id}` };
+  const team = isWolfRole(actor.role) ? 'wolf' : 'good';
+  return { team, factionId: team };
+}
+export function playerTeam(game, id) { return playerObjective(game, id).team; }
+export function playerWon(game, id) {
+  if (!game?.winner || game.winner === 'draw') return false;
+  if (Array.isArray(game.winnerIds)) return game.winnerIds.includes(id);
+  const objective = playerObjective(game, id);
+  return objective.team === game.winner && (game.winner !== 'third' || objective.factionId === game.factionId);
+}
+function sideCategory(role) {
+  if (isWolfRole(role)) return 'wolf';
+  if (['villager', 'lonelyGirl'].includes(role)) return 'villager';
+  return ['cupid', 'cursedFox', 'thief'].includes(role) ? null : 'god';
+}
+function privateTeam(game, actor) {
+  if (!actor?.role) return null;
+  if (game.phase === 'finished') return playerTeam(game, actor.id);
+  if (['cupid', 'lonelyGirl', 'thief'].includes(actor.role) || game.lovers?.ids.includes(actor.id)) return null;
+  return isWolfRole(actor.role) ? 'wolf' : actor.role === 'cursedFox' ? 'third' : 'good';
+}
 export function isWolfKnifeParticipant(game, id) {
   const actor = player(game, id);
   return Boolean(isStanding(game, actor) && isWolfRole(actor.role) &&
-    (actor.role !== 'hiddenWolf' || !live(game).some(p => isPackWolfRole(p.role))));
+    (isPackWolfRole(actor.role) || !live(game).some(p => isPackWolfRole(p.role))));
 }
 function nightmareHidden(game, actor) { return actor?.role === 'nightmare' && game.round === 1 && !actor.nightmareAwakened; }
 export function hasWolfKnowledge(game, id) {
   const actor = player(game, id);
-  return Boolean(isStanding(game, actor) && isWolfRole(actor.role) && !nightmareHidden(game, actor));
+  return Boolean(isStanding(game, actor) && isWolfRole(actor.role) && !nightmareHidden(game, actor) &&
+    (!['gargoyle', 'mechanicalWolf'].includes(actor.role) || isWolfKnifeParticipant(game, id)));
 }
 export function canReadWolfChat(game, id) {
   return Boolean(game && hasWolfKnowledge(game, id) && isWolfKnifeParticipant(game, id));
 }
 function knowsWolfIdentity(game, viewer, subject) {
   return hasWolfKnowledge(game, viewer?.id) && isWolfRole(subject?.role) && !nightmareHidden(game, subject) &&
-    (viewer.role === 'hiddenWolf' || subject.role !== 'hiddenWolf');
+    (viewer.role === 'hiddenWolf' || isPackWolfRole(subject.role) || isWolfKnifeParticipant(game, subject.id));
 }
-const LABELS = { night: '夜间', guard: '守卫行动', wolf: '狼人行动', seer: '预言家行动', witch: '女巫行动', nightmare: '噩梦之影行动', magician: '魔术师行动', miracleMerchant: '奇迹商人行动', dreamer: '摄梦人行动', wolfBeauty: '狼美人行动', demonHunter: '猎魔人行动', gravekeeper: '守墓人行动', luckySkill: '幸运儿行动', discussion: '轮流发言', lastwords: '遗言阶段', vote: '放逐投票', hunter: '开枪', sheriff_signup: '上警报名', sheriff_speech: '竞选发言', sheriff_vote: '警长投票', sheriff_transfer: '警徽移交', sheriff_direction: '选择发言方向', finished: '对局结束' };
+const LABELS = { night: '夜间', guard: '守卫行动', wolf: '狼人行动', seer: '预言家行动', witch: '女巫行动', nightmare: '噩梦之影行动', magician: '魔术师行动', miracleMerchant: '奇迹商人行动', dreamer: '摄梦人行动', wolfBeauty: '狼美人行动', demonHunter: '猎魔人行动', gravekeeper: '守墓人行动', luckySkill: '幸运儿行动', thief: '盗贼行动', cupid: '丘比特行动', lonelyGirl: '孤独少女行动', mechanicalWolf: '机械狼学习行动', mechanicalGuard: '机械狼守护行动', mechanicalSkill: '机械狼技能行动', gargoyle: '石像鬼行动', mirrorGirl: '魔镜少女行动', crow: '乌鸦行动', pureWhiteGirl: '纯白之女行动', wolfShaman: '狼巫行动', pufferfish: '河豚行动', discussion: '轮流发言', lastwords: '遗言阶段', vote: '放逐投票', hunter: '开枪', sheriff_signup: '上警报名', sheriff_speech: '竞选发言', sheriff_vote: '警长投票', sheriff_transfer: '警徽移交', sheriff_direction: '选择发言方向', finished: '对局结束' };
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 function assert(condition, message) { if (!condition) throw new Error(message); }
 
 export function roleLimit(role) {
+  if (['cupid', 'cursedFox'].includes(role)) return 1;
   if (role === 'wolf') return 6;
   if (role === 'villager') return 12;
   return isWolfRole(role) ? 8 : 18;
@@ -80,12 +134,22 @@ export function validateConfig(input = STANDARD_CONFIG) {
   }
   const total = Object.values(roles).reduce((a, b) => a + b, 0);
   assert(total >= 6 && total <= 18, '总人数需要在 6 至 18 人之间');
-  const wolves = Object.entries(roles).reduce((n, [role, count]) => n + (isWolfRole(role) ? count : 0), 0);
+  let thiefChoices;
+  if (roles.thief) {
+    thiefChoices = input.thiefChoices ?? ['villager', 'seer'];
+    assert(Array.isArray(thiefChoices) && thiefChoices.length === 2 && thiefChoices.every(role => typeof role === 'string' && own(ROLE_INFO, role) && role !== 'thief'), '盗贼必须配置两张有效候选身份，且不能再选择盗贼');
+    thiefChoices = [...thiefChoices];
+    const allowedChoices = thiefChoices.some(isWolfRole) ? thiefChoices.filter(isWolfRole) : thiefChoices;
+    for (const unique of ['cupid', 'cursedFox']) assert(roles[unique] + (allowedChoices.includes(unique) ? roles.thief : 0) <= 1, '丘比特和咒狐各最多一名，包含盗贼可能选择的身份');
+  }
+  const wolves = Object.entries(roles).reduce((n, [role, count]) => n + (isWolfRole(role) ? count : 0), 0) + (thiefChoices?.some(isWolfRole) ? roles.thief : 0);
   assert(wolves >= 1 && wolves < total / 2, '狼人至少 1 人，且必须少于总人数的一半');
   const victory = input.victory ?? 'side';
   assert(victory === 'side' || victory === 'all', '胜利条件不正确');
-  assert(victory !== 'side' || roles.villager >= 1, '屠边模式至少需要 1 位村民');
-  assert(victory !== 'side' || Object.entries(roles).some(([role, count]) => count > 0 && role !== 'villager' && !isWolfRole(role)), '屠边模式至少需要一个神职');
+  const legalThiefRoles = thiefChoices?.some(isWolfRole) ? thiefChoices.filter(isWolfRole) : thiefChoices ?? [];
+  const guaranteesCategory = category => Object.entries(roles).some(([role, count]) => count > 0 && sideCategory(role) === category) || (roles.thief > 0 && legalThiefRoles.every(role => sideCategory(role) === category));
+  assert(victory !== 'side' || guaranteesCategory('villager'), '屠边模式至少需要 1 位村民');
+  assert(victory !== 'side' || guaranteesCategory('god'), '屠边模式至少需要一个神职');
   const nightSeconds = input.nightSeconds ?? 75;
   const otherNightSeconds = input.otherNightSeconds ?? 30;
   const witchSelfSave = input.witchSelfSave ?? 'first';
@@ -98,7 +162,7 @@ export function validateConfig(input = STANDARD_CONFIG) {
   assert(typeof shuffleSeats === 'boolean', '随机排座选项必须为布尔值');
   const sheriff = input.sheriff ?? false;
   assert(typeof sheriff === 'boolean', '上警选项必须为布尔值');
-  return { roles, victory, nightSeconds, otherNightSeconds, witchSelfSave, shuffleSeats, daySeconds, sheriff };
+  return { roles, victory, nightSeconds, otherNightSeconds, witchSelfSave, shuffleSeats, daySeconds, sheriff, ...(thiefChoices ? { thiefChoices } : {}) };
 }
 
 function shuffled(values, random) {
@@ -122,6 +186,7 @@ export function createGame(players, input = STANDARD_CONFIG, { now = Date.now(),
   const seated = config.shuffleSeats ? shuffled(players, random) : players;
   const game = {
     config, phase: 'night', round: 1, deadline: 0, winner: null,
+    ...(THIRD_EXPANSION_ROLES.some(role => config.roles[role]) ? { rulesVersion: 3 } : {}),
     players: seated.map((p, i) => ({ id: p.id, name: p.name, seat: config.shuffleSeats ? i + 1 : (p.seat ?? i + 1), role: roles[i], alive: true,
       ...(roles[i] === 'witch' ? { potions: { save: true, poison: true } } : {}),
       ...(roles[i] === 'guard' ? { previousGuard: null } : {}),
@@ -149,13 +214,14 @@ function addAudit(game, text, now) {
 }
 function targetLabel(game, id) { const target = player(game, id); return target ? `${target.seat} 号` : '无人'; }
 export function isPendingDeath(game, id) {
-  return id != null && Boolean(game && (game.pendingHunters?.includes(id) || game.pendingBadgeId === id));
+  return id != null && Boolean(game && (game.pendingHunters?.includes(id) || game.pendingBadgeId === id || game.pendingPufferfishDeaths?.includes(id)));
 }
 function isStanding(game, p) { return p?.alive && !isPendingDeath(game, p.id); }
 function live(game) { return game.players.filter(p => isStanding(game, p)); }
 function player(game, id) { return game.players.find(p => p.id === id); }
 function eligible(game) {
   if (game.phase === 'hunter') return game.pendingHunters.length ? [game.pendingHunters[0]] : [];
+  if (game.phase === 'pufferfish') return game.pendingPufferfish ?? [];
   if (game.phase === 'sheriff_signup') return live(game).map(p => p.id);
   if (game.phase === 'sheriff_vote') return live(game).filter(p => (game.sheriffVoters ?? []).includes(p.id)).map(p => p.id);
   if (game.phase === 'sheriff_transfer') return game.pendingBadgeId ? [game.pendingBadgeId] : [];
@@ -177,12 +243,16 @@ function beginNight(game, now) {
   game.speechQueue = [];
   game.pausedSpeeches = [];
   game.inactivityDeadline = null;
+  game.pufferfishVoters = {};
+  game.pendingPufferfish = [];
+  game.pendingPufferfishDeaths = [];
+  game.dayCurses = [];
   for (const actor of game.players) {
     const previous = actor.guardHistory?.round === game.round - 1 ? actor.guardHistory.targets : actor.role === 'guard' ? [actor.previousGuard].filter(Boolean) : [];
     actor.guardHistory = { round: game.round, previousTargets: [...previous], targets: [] };
     if (actor.role === 'wolfBeauty') actor.charmTargetId = null;
   }
-  game.night = { guards: [], victim: null, poisons: [], saved: false, abilityActions: {}, dreams: {}, dreamKills: [], fears: [], swaps: {}, hunts: [], merchantBackfires: [], sealed: game.bloodMoonSealRound === game.round };
+  game.night = { guards: [], victim: null, poisons: [], saved: false, abilityActions: {}, dreams: {}, dreamKills: [], fears: [], swaps: {}, hunts: [], merchantBackfires: [], damageEvents: [], strongGuards: [], extraWolfAttacks: [], sealed: game.bloodMoonSealRound === game.round };
   game.actions = Object.create(null);
   game.currentSpeakerId = null;
   scheduleNight(game, now);
@@ -190,15 +260,18 @@ function beginNight(game, now) {
 
 // Windows store offsets from the next checkpoint. Restart recovery can move the
 // single game.deadline and every public and private countdown moves with it.
+function configuredRole(game, role) { return Boolean(game.config.roles[role] || (game.config.roles.thief && game.config.thiefChoices?.includes(role))); }
 function configuredNightRole(game, role) {
+  if (['thief', 'cupid', 'lonelyGirl'].includes(role) && game.round !== 1) return false;
+  if (['mechanicalGuard', 'mechanicalSkill'].includes(role)) return game.round > 1 && configuredRole(game, 'mechanicalWolf');
   if (game.round === 1 && ['demonHunter', 'gravekeeper'].includes(role)) return false;
-  if (role === 'luckySkill') return Boolean(game.config.roles.miracleMerchant || game.players.some(p => p.gift));
-  return role === 'wolf' || Boolean(game.config.roles[role]);
+  if (role === 'luckySkill') return Boolean(configuredRole(game, 'miracleMerchant') || game.players.some(p => p.gift));
+  return role === 'wolf' || configuredRole(game, role);
 }
 function scheduleNight(game, now, firstRole = 'nightmare', elapsed = 0, legacy = false) {
   const windows = [];
   let end = 0;
-  const groups = legacy ? NIGHT_PHASES.slice(NIGHT_PHASES.indexOf(firstRole)).map(role => [role]) : NIGHT_GROUPS;
+  const groups = legacy ? NIGHT_PHASES.slice(NIGHT_PHASES.indexOf(firstRole)).map(role => [role]) : game.rulesVersion === 3 ? EXPANDED_NIGHT_GROUPS : NIGHT_GROUPS;
   for (const group of groups) {
     // Public timing depends on the configured deck, never on hidden deaths,
     // ability use or whether a merchant has actually granted a lucky skill.
@@ -211,7 +284,7 @@ function scheduleNight(game, now, firstRole = 'nightmare', elapsed = 0, legacy =
   game.phase = 'night';
   game.night.sequential = true;
   if (legacy) delete game.night.scheduleVersion;
-  else game.night.scheduleVersion = 2;
+  else game.night.scheduleVersion = game.rulesVersion === 3 ? 3 : 2;
   game.deadline = now + windows[0].end;
   game.night.windows = windows.map(w => ({ role: w.role, offset: w.end - windows[0].end }));
 }
@@ -256,7 +329,7 @@ export function migrateNightConfig(game, now = Date.now()) {
 
 function nightWindowForRole(game, role) {
   const windows = game.night.windows;
-  if (game.night.scheduleVersion === 2) return windows.find(w => w.role === role && w.offset === 0) ?? null;
+  if (game.night.scheduleVersion >= 2) return windows.find(w => w.role === role && w.offset === 0) ?? null;
   if (game.night.sequential) return windows[0].role === role ? windows[0] : null;
   // A saved parallel night retains the windows, ballots and private deadlines it opened with.
   if (role === 'witch' && windows.some(w => w.role === 'wolf')) return null;
@@ -267,8 +340,12 @@ function nightTurn(game, actor) {
   if (isAbilityBlocked(game, actor)) return null;
   const roles = [];
   if (isWolfKnifeParticipant(game, actor.id) && !game.night.wolfBlocked) roles.push('wolf');
-  if (!['gravekeeper', 'wolf'].includes(actor.role) && !(actor.role === 'miracleMerchant' && actor.merchantUsed) &&
+  if (!['gravekeeper', 'wolf'].includes(actor.role) && !(actor.role === 'miracleMerchant' && actor.merchantUsed) && !(actor.role === 'mechanicalWolf' && actor.mechanical) &&
     !(actor.role === 'demonHunter' && game.round === 1)) roles.push(actor.role);
+  if (actor.role === 'mechanicalWolf' && actor.mechanical && game.round > actor.mechanical.learnedRound && !actor.mechanical.used) {
+    if (actor.mechanical.kind === 'guard') roles.push('mechanicalGuard');
+    if (['seer', 'poison'].includes(actor.mechanical.kind)) roles.push('mechanicalSkill');
+  }
   if (actor.gift && !actor.gift.used) roles.push('luckySkill');
   for (const role of roles) {
     const window = nightWindowForRole(game, role);
@@ -278,10 +355,10 @@ function nightTurn(game, actor) {
 }
 
 function isAbilityBlocked(game, actor) {
-  return Boolean(game.night?.fears?.includes(actor?.id) || (game.night?.sealed && actor && !isWolfRole(actor.role)));
+  return Boolean(game.night?.fears?.includes(actor?.id) || (game.night?.sealed && actor && ROLE_INFO[actor.role]?.team === 'good'));
 }
 function actionsForNight(game, phase) {
-  return LEGACY_NIGHT_PHASES.includes(phase) ? game.actions : game.night.abilityActions?.[phase] ?? {};
+  return LEGACY_NIGHT_PHASES.includes(phase) && game.night.scheduleVersion !== 3 ? game.actions : game.night.abilityActions?.[phase] ?? {};
 }
 function actionForNight(game, phase, id) {
   const actions = actionsForNight(game, phase);
@@ -299,7 +376,8 @@ function guardForbidden(game, actor) {
 }
 function nightTargets(game, actor, phase) {
   let targets = live(game);
-  if (['seer', 'dreamer', 'nightmare', 'demonHunter', 'wolfBeauty', 'miracleMerchant'].includes(phase)) targets = targets.filter(p => p.id !== actor.id);
+  if (phase === 'thief') return [];
+  if (['seer', 'dreamer', 'nightmare', 'demonHunter', 'wolfBeauty', 'miracleMerchant', 'gargoyle', 'mirrorGirl', 'pureWhiteGirl', 'wolfShaman', 'mechanicalWolf', 'lonelyGirl'].includes(phase) || (phase === 'mechanicalSkill' && actor.mechanical?.kind === 'seer')) targets = targets.filter(p => p.id !== actor.id);
   if (phase === 'guard' || (phase === 'luckySkill' && actor.gift?.kind === 'guard')) {
     const forbidden = guardForbidden(game, actor);
     targets = targets.filter(p => !forbidden.has(p.id));
@@ -307,14 +385,33 @@ function nightTargets(game, actor, phase) {
   if (phase === 'nightmare') targets = targets.filter(p => p.id !== actor.previousFear && (game.round === 1 || !knowsWolfIdentity(game, actor, p)));
   if (phase === 'wolfBeauty') targets = targets.filter(p => p.id !== actor.previousCharm);
   if (phase === 'magician') targets = targets.filter(p => !(game.magicianUsedTargets ?? []).includes(p.id));
+  if (phase === 'mirrorGirl') targets = targets.filter(p => !(actor.mirrorTargets ?? []).includes(p.id));
+  if (phase === 'crow') targets = targets.filter(p => p.id !== actor.previousCurse);
+  if (phase === 'wolfShaman') targets = targets.filter(p => !knowsWolfIdentity(game, actor, p));
   // Existing gifts are private. Resolve gift collisions at the deadline rather
   // than exposing another recipient through a missing target or a request error.
   if (phase === 'wolf') targets = targets.filter(p => p.role !== 'wolfBeauty');
+  if (['wolf', 'wolfBeauty'].includes(phase)) targets = targets.filter(p => !p.whiteCatRevealed);
   if (phase === 'luckySkill' && actor.gift?.kind === 'seer') {
     targets = targets.filter(p => p.id !== actor.id && p.id !== game.night.seerSelections?.[actor.id]);
   }
   if (phase === 'luckySkill' && actor.gift?.kind === 'poison') targets = targets.filter(p => p.id !== game.night.poisonSelections?.[actor.id]);
   return targets;
+}
+function thiefCards(game) {
+  const roles = game.config.thiefChoices ?? ['villager', 'seer'], forcedWolf = roles.some(isWolfRole);
+  return roles.map((role, index) => ({ id: String(index), role, label: ROLE_INFO[role].name, allowed: !forcedWolf || isWolfRole(role) }));
+}
+function queueNightDamage(game, targetId, cause, sourceId = null, skill = null) {
+  if (targetId) (game.night.damageEvents ??= []).push({ targetId, cause, sourceId, skill });
+}
+function inspectionRole(subject) { return subject.role === 'mechanicalWolf' && subject.mechanical ? subject.mechanical.learnedRole : subject.role; }
+function recordReflection(game, subject, actor, kind) {
+  if (subject?.role === 'evilKnight' && !subject.reflectionUsed) (game.night.reflectionCandidates ??= []).push({ targetId: subject.id, sourceId: actor.id, kind });
+}
+function poisonTarget(game, actor, targetId, skill) {
+  queueNightDamage(game, targetId, 'poison', actor.id, skill);
+  recordReflection(game, player(game, targetId), actor, 'poison');
 }
 function recordGuard(game, actor, selectedId) {
   actor.guardHistory ??= { round: game.round, previousTargets: [actor.previousGuard].filter(Boolean), targets: [] };
@@ -325,11 +422,24 @@ function recordGuard(game, actor, selectedId) {
 function investigate(game, actor, selected, now, skillName = '预言家') {
   if (!selected) return;
   const subject = player(game, effectiveTargetId(game, selected.id));
-  const team = subject.role === 'hiddenWolf' ? 'good' : ROLE_INFO[subject.role].team;
+  const displayedRole = inspectionRole(subject);
+  const team = displayedRole === 'hiddenWolf' || displayedRole === 'lonelyGirl' ? 'good' : isWolfRole(displayedRole) ? 'wolf' : 'good';
   const result = { round: game.round, id: selected.id, seat: selected.seat, name: selected.name, team };
   const prior = own(game.investigations, actor.id) ? game.investigations[actor.id] : [];
   game.investigations = { ...game.investigations, [actor.id]: [...prior, result] };
+  if (subject.role === 'cursedFox') queueNightDamage(game, subject.id, 'foxCheck', actor.id, skillName);
+  recordReflection(game, subject, actor, 'seer');
   addAudit(game, `${actor.seat} 号${skillName}查验 ${selected.seat} 号，结果为${team === 'wolf' ? '狼人' : '好人'}。`, now);
+}
+function investigateRole(game, actor, selected, now, skillName = ROLE_INFO[actor.role].name, actual = false) {
+  if (!selected) return null;
+  const subject = player(game, effectiveTargetId(game, selected.id));
+  const role = actual ? subject.role : inspectionRole(subject);
+  const result = { round: game.round, id: selected.id, seat: selected.seat, name: selected.name, kind: 'role', role };
+  const prior = own(game.investigations, actor.id) ? game.investigations[actor.id] : [];
+  game.investigations = { ...game.investigations, [actor.id]: [...prior, result] };
+  addAudit(game, `${actor.seat} 号${skillName}查看 ${selected.seat} 号，身份为${ROLE_INFO[role].name}。`, now);
+  return { subject, role };
 }
 
 function publicNightStages(game) {
@@ -346,14 +456,19 @@ function potionsFor(game, witch) {
   return witch.potions ?? game.potions ?? { save: true, poison: true };
 }
 
+function wolfVictimIds(game) {
+  return [...new Set([game.night.victim, ...(game.night.extraWolfAttacks ?? []).map(attack => attack.targetId)].filter(Boolean))];
+}
+function saveTargets(game, witch) {
+  if (!potionsFor(game, witch).save) return [];
+  return wolfVictimIds(game).filter(id => id !== witch.id || game.config.witchSelfSave === 'always' || (game.config.witchSelfSave === 'first' && game.round === 1));
+}
 function canSave(game, witch) {
-  if (!potionsFor(game, witch).save || !game.night.victim) return false;
-  return game.night.victim !== witch.id || game.config.witchSelfSave === 'always' ||
-    (game.config.witchSelfSave === 'first' && game.round === 1);
+  return saveTargets(game, witch).length > 0;
 }
 function wolfBallots(game) {
   if (game.night.wolfBlocked) return {};
-  return Object.fromEntries(Object.entries(game.actions).filter(([id]) => isWolfKnifeParticipant(game, id) && !isAbilityBlocked(game, player(game, id))));
+  return Object.fromEntries(Object.entries(actionsForNight(game, 'wolf')).filter(([id]) => isWolfKnifeParticipant(game, id) && !isAbilityBlocked(game, player(game, id))));
 }
 // Before structured wolf ballots, this exact server-generated audit line was the
 // only persistent record of the pack's votes. Never expose free-form audit text.
@@ -385,7 +500,7 @@ function snapshotWolfAttack(game) {
   if (!game.night || !own(game.night, 'victim') || ['guard', 'wolf'].includes(game.phase)) return null;
   if (game.phase === 'night' && game.night.windows.some(w => w.role === 'wolf')) return null;
   const targetId = game.night.victim;
-  return targetId === null || player(game, targetId) ? { targetId, ballots: null } : null;
+  return targetId === null || player(game, targetId) ? { targetId, ballots: null, ...(game.night.extraWolfAttacks?.length ? { extraAttacks: game.night.extraWolfAttacks.map(attack => ({ playerId: attack.sourceId, targetId: attack.targetId })) } : {}) } : null;
 }
 
 function preserveLegacyWolfAttack(game, now) {
@@ -403,7 +518,7 @@ function wolfHistory(game) {
     const attack = recordedWolfAttack(game, entry);
     if (attack && (entry.wolfAttack || !nights.has(entry.round))) {
       const ballots = attack.ballots?.map(({ playerId, targetId }) => ({ playerId, targetId })) ?? null;
-      nights.set(entry.round, { round: entry.round, targetId: attack.targetId, ballots });
+      nights.set(entry.round, { round: entry.round, targetId: attack.targetId, ballots, ...(attack.extraAttacks?.length ? { extraAttacks: attack.extraAttacks.map(({ playerId, targetId }) => ({ playerId, targetId })) } : {}) });
     }
   }
   if (!nights.has(game.round)) {
@@ -428,13 +543,23 @@ function advanceNight(game, now) {
     for (const w of windows) w.offset -= delta;
   }
 }
-function leadingTargets(actions, sheriffId = null) {
+function leadingTargets(actions, sheriffId = null, extraVotes = {}) {
   const counts = new Map();
   for (const [id, action] of Object.entries(actions)) {
     if (action.targetId != null) counts.set(action.targetId, (counts.get(action.targetId) ?? 0) + (id === sheriffId ? 1.5 : 1));
   }
+  for (const [id, count] of Object.entries(extraVotes)) counts.set(id, (counts.get(id) ?? 0) + count);
   const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   return ranked.length ? ranked.filter(entry => entry[1] === ranked[0][1]).map(entry => entry[0]) : [];
+}
+function exileExtraVotes(game) {
+  const counts = Object.create(null);
+  for (const { targetId } of game.dayCurses ?? []) {
+    const target = player(game, targetId);
+    if (!isStanding(game, target) || target.foolRevealed || target.whiteCatRevealed || (game.runoff && !game.voteTargets.includes(targetId))) continue;
+    counts[targetId] = (counts[targetId] ?? 0) + 1;
+  }
+  return counts;
 }
 function plurality(actions) {
   const targets = leadingTargets(actions);
@@ -553,31 +678,55 @@ function beginVote(game, now) {
 // Targets have already been redirected by the skill that produced the event.
 function eliminateBatch(game, events, context = 'day', now = Date.now()) {
   const deaths = new Map(), queue = [], publicCharms = new Map();
-  const add = (id, cause) => {
+  const add = (id, cause, sourceId = null) => {
     const target = player(game, id);
-    if (!isStanding(game, target)) return;
-    if (cause === 'poison' && target.role === 'demonHunter') return;
-    const forced = ['dream', 'bloodMoonDoom'].includes(cause);
-    if (context === 'night' && !forced && Object.values(game.night.dreams ?? {}).includes(id)) return;
+    if (!isStanding(game, target)) return false;
+    const forcedExit = ['lovers', 'bloodMoonDoom', 'whiteCatDoom'].includes(cause);
+    if (cause === 'poison' && target.role === 'demonHunter') return false;
+    if (cause === 'wolf' && target.role === 'cursedFox') return false;
+    if (context === 'night' && target.role === 'evilKnight' && !forcedExit) return false;
+    if (context === 'night' && ['wolf', 'poison'].includes(cause) && game.night.strongGuards?.includes(id)) return false;
+    const forced = forcedExit || cause === 'dream';
+    if (context === 'night' && !forced && Object.values(game.night.dreams ?? {}).includes(id)) return false;
+    if (target.role === 'whiteCat' && cause !== 'whiteCatDoom') {
+      if (!target.whiteCatRevealed) {
+        target.whiteCatRevealed = true;
+        target.revealed = true;
+        target.whiteCatDoomVoteRound = game.round + (game.phase === 'vote' || game.voteCompletedRound === game.round ? 1 : 0);
+        addLog(game, `${target.seat} 号白猫翻牌延命，等待后续放逐投票结算。`, now);
+      }
+      return false;
+    }
     const causes = deaths.get(id) ?? new Set();
-    if (causes.has(cause)) return;
-    causes.add(cause); deaths.set(id, causes); queue.push({ id, cause });
+    if (causes.has(cause)) return true;
+    causes.add(cause); deaths.set(id, causes); queue.push({ id, cause, sourceId });
+    return true;
   };
-  for (const [id, cause] of events) add(id, cause);
+  for (const event of events) {
+    const { targetId, cause, sourceId } = Array.isArray(event) ? { targetId: event[0], cause: event[1] } : event;
+    add(targetId, cause, sourceId);
+  }
   for (let at = 0; at < queue.length; at++) {
     const { id, cause } = queue[at], target = player(game, id);
     if (context === 'night' && target.role === 'dreamer' && own(game.night.dreams ?? {}, id)) add(game.night.dreams[id], 'dream');
-    if (target.role === 'wolfBeauty' && cause !== 'duel' && target.charmTargetId) {
-      if (context === 'day' && isStanding(game, player(game, target.charmTargetId))) publicCharms.set(target.id, target.charmTargetId);
-      add(target.charmTargetId, 'charm');
+    if (game.lovers?.ids.includes(id)) for (const partner of game.lovers.ids) if (partner !== id) add(partner, 'lovers', id);
+    if (target.role === 'wolfBeauty' && cause !== 'duel' && target.charmTargetId && !(context === 'day' && game.wolfBeautyDisabledRound === game.round)) {
+      if (add(target.charmTargetId, 'charm', id) && context === 'day') publicCharms.set(target.id, target.charmTargetId);
     }
   }
   for (const [id, causes] of deaths) {
     const target = player(game, id);
-    const forbidden = target.role === 'wolfKing' ? ['poison', 'explode', 'duel', 'whiteWolf', 'dream', 'charm'] : ['poison', 'whiteWolf', 'dream', 'charm'];
+    const copiedGun = target.role === 'mechanicalWolf' && target.mechanical?.kind === 'gun';
+    const forbidden = target.role === 'wolfKing' || copiedGun ? ['poison', 'explode', 'duel', 'whiteWolf', 'dream', 'charm', 'lovers', 'pufferfish', 'reflection'] : ['poison', 'whiteWolf', 'dream', 'charm', 'lovers', 'pufferfish', 'reflection'];
     const silenced = context === 'night' && isAbilityBlocked(game, target);
-    const canShoot = ['hunter', 'wolfKing'].includes(target.role) && !silenced && ![...causes].some(cause => forbidden.includes(cause));
+    const canShoot = (['hunter', 'wolfKing'].includes(target.role) || copiedGun) && !silenced && ![...causes].some(cause => forbidden.includes(cause));
     if (canShoot && !game.hunterUsed.includes(id)) game.pendingHunters.push(id);
+    if (target.role === 'pufferfish' && !target.pufferfishUsed && causes.has('vote') && ![...causes].some(cause => forbidden.includes(cause))) (game.pendingPufferfishDeaths ??= []).push(id);
+    if (target.role === 'pufferfish' && context === 'night' && causes.has('wolf')) {
+      target.revealed = true;
+      game.wolfBeautyDisabledRound = game.round;
+      addLog(game, `${target.seat} 号河豚遭到狼刀，本日狼美人的魅惑不能连带他人。`, now);
+    }
     if (game.sheriffId === id) game.pendingBadgeId = id;
     if (!isPendingDeath(game, id)) target.alive = false;
   }
@@ -599,9 +748,23 @@ function finishElimination(game, id, now) {
   }
 }
 function finishOrResume(game, resume, now) {
+  if (game.pendingPufferfish?.length) {
+    game.resume = resume;
+    setPhase(game, 'pufferfish', now);
+    addLog(game, '正在结算放逐后的技能选择。', now);
+    return;
+  }
   // Count a whole night or ability's eliminations together before offering any death actions.
-  const hasDeathTurn = game.pendingHunters.length || game.pendingBadgeId || game.lastWordsQueue.length;
+  const hasDeathTurn = game.pendingHunters.length || game.pendingBadgeId || game.lastWordsQueue.length || game.pendingVoteExpiry;
   if (checkWinner(game, now, !hasDeathTurn)) return;
+  delete game.pufferfishVictoryPriority;
+  if (game.pendingVoteExpiry) {
+    delete game.pendingVoteExpiry;
+    const expired = live(game).filter(p => p.role === 'whiteCat' && p.whiteCatRevealed && p.whiteCatDoomVoteRound <= game.voteCompletedRound);
+    const departed = eliminateBatch(game, expired.map(p => [p.id, 'whiteCatDoom']), 'day', now);
+    if (departed.length) addLog(game, `${departed.map(id => targetLabel(game, id)).join('、')} 的白猫延命及相关连锁结算完成。`, now);
+    if (checkWinner(game, now, !game.pendingHunters.length && !game.pendingBadgeId && !game.lastWordsQueue.length)) return;
+  }
   if (game.pendingHunters.length) {
     game.resume = resume;
     setPhase(game, 'hunter', now);
@@ -629,6 +792,7 @@ function finishOrResume(game, resume, now) {
     preserveLegacyWolfAttack(game, now);
     if (game.round >= 20) {
       game.winner = 'draw'; game.phase = 'finished'; game.deadline = null; game.currentSpeakerId = null;
+      game.winnerLabel = '平局'; game.winnerIds = []; game.factionId = 'draw';
       addLog(game, '已完成 20 个夜晚，双方仍未达成胜利条件，本局平局。', now);
       return;
     }
@@ -643,23 +807,37 @@ function resolveNight(game, now, resume = 'discussion') {
     addLog(game, '天亮前进行警长竞选；死讯将在竞选结束后公布。请选择是否上警。', now);
     return;
   }
-  const { saved } = game.night;
-  const victim = effectiveTargetId(game, game.night.victim);
   // A restored night can already have settled the guard or witch under the old format.
   const guards = game.night.guards ?? (game.night.guard ? [game.night.guard] : []);
   const poisons = game.night.poisons ?? (game.night.poison ? [game.night.poison] : []);
-  const deaths = [];
-  // Exactly one of guard protection and witch rescue prevents the wolf kill.
-  if (victim && (guards.includes(victim) === saved)) deaths.push([victim, 'wolf']);
+  const deaths = [...(game.night.damageEvents ?? [])];
+  const attackCounts = new Map();
+  for (const raw of [game.night.victim, ...(game.night.extraWolfAttacks ?? []).map(attack => attack.targetId)].filter(Boolean)) {
+    const id = effectiveTargetId(game, raw);
+    attackCounts.set(id, (attackCounts.get(id) ?? 0) + 1);
+  }
+  const savedTargets = new Set((game.night.savedTargets ?? (game.night.saved ? [game.night.victim] : [])).map(id => effectiveTargetId(game, id)));
+  // Two attacks on one actual seat bypass ordinary guarding and antidotes.
+  // Intrinsic immunity, a strong shield and dreaming are still checked below.
+  for (const [id, count] of attackCounts) if (count > 1 || guards.includes(id) === savedTargets.has(id)) deaths.push([id, 'wolf']);
   for (const id of poisons) deaths.push([id, 'poison']);
   for (const id of game.night.hunts ?? []) deaths.push([id, 'hunt']);
   for (const id of game.night.merchantBackfires ?? []) deaths.push([id, 'merchant']);
   for (const id of game.night.dreamKills ?? []) deaths.push([id, 'dream']);
+  for (const knight of live(game).filter(p => p.role === 'evilKnight' && !p.reflectionUsed)) {
+    const candidates = (game.night.reflectionCandidates ?? []).filter(event => event.targetId === knight.id);
+    candidates.sort((a, b) => (a.kind === 'seer' ? 0 : 1) - (b.kind === 'seer' ? 0 : 1) || player(game, a.sourceId).seat - player(game, b.sourceId).seat);
+    if (candidates.length) {
+      knight.reflectionUsed = true;
+      deaths.push({ targetId: candidates[0].sourceId, cause: 'reflection', sourceId: knight.id, skill: candidates[0].kind });
+      addAudit(game, `${knight.seat} 号恶灵骑士反伤 ${targetLabel(game, candidates[0].sourceId)}。`, now);
+    }
+  }
   const casualtyIds = eliminateBatch(game, deaths, 'night', now);
   // The last blood moon gets its final attack before its delayed departure. A
   // completed wolf victory ends the game; otherwise the delayed wolf now dies.
   const doomed = live(game).filter(p => p.bloodMoonDoomRound === game.round);
-  if (doomed.length && !wolfVictoryReached(game)) casualtyIds.push(...eliminateBatch(game, doomed.map(p => [p.id, 'bloodMoonDoom']), 'night', now));
+  if (doomed.length && (!wolfVictoryReached(game) || activeThirdLovers(game))) casualtyIds.push(...eliminateBatch(game, doomed.map(p => [p.id, 'bloodMoonDoom']), 'night', now));
   const casualties = [...new Set(casualtyIds)].map(id => player(game, id));
   if (game.round === 1) game.lastWordsQueue.push(...casualties.map(p => p.id));
   const out = casualties.filter(p => !p.alive).map(p => p.seat).sort((a, b) => a - b);
@@ -669,27 +847,49 @@ function resolveNight(game, now, resume = 'discussion') {
   if (waiting.length) reports.push(`${waiting.join('、')} 号玩家遇袭`);
   addLog(game, reports.length ? `天亮了，昨夜 ${reports.join('，')}。` : '天亮了，昨夜是平安夜。', now);
   game.night.publicDeathSeats = casualties.map(p => p.seat);
+  game.dayCurses = (game.night.curses ?? []).map(entry => ({ ...entry }));
+  if (game.dayCurses.length) addLog(game, `乌鸦诅咒：${[...new Set(game.dayCurses.map(entry => entry.targetId))].map(id => targetLabel(game, id)).join('、')}，本日放逐计入额外票。`, now);
+  if (configuredRole(game, 'bear')) {
+    const survivors = live(game).sort((a, b) => a.seat - b.seat);
+    const roared = survivors.some((p, index) => p.role === 'bear' && !isAbilityBlocked(game, p) && survivors.length > 1 && [survivors[(index + survivors.length - 1) % survivors.length], survivors[(index + 1) % survivors.length]].some(neighbor => isWolfRole(neighbor.role)));
+    game.bearResult = { round: game.round, roared };
+    addLog(game, roared ? '熊咆哮了。' : '熊没有咆哮。', now);
+  }
   finishOrResume(game, resume, now);
 }
+function activeThirdLovers(game) { return game.lovers?.team === 'third' && game.lovers.ids.some(id => isStanding(game, player(game, id))); }
 function wolfVictoryReached(game) {
   const living = live(game);
-  return game.config.victory === 'all' ? !living.some(p => !isWolfRole(p.role)) :
-    !living.some(p => p.role === 'villager') || !living.some(p => !isWolfRole(p.role) && p.role !== 'villager');
+  return game.config.victory === 'all' ? !living.some(p => !isWolfRole(p.role) && p.role !== 'cursedFox' && (p.role !== 'cupid' || playerTeam(game, p.id) === 'good')) :
+    !living.some(p => sideCategory(p.role) === 'villager') || !living.some(p => sideCategory(p.role) === 'god');
 }
 function checkWinner(game, now, includeAfkDraw = true) {
+  if (game.pendingPufferfish?.length || game.players.some(p => p.role === 'thief')) return false;
   const living = live(game);
-  let winner = null;
-  if (game.beautyExilePriority && wolfVictoryReached(game)) winner = 'wolf';
-  else if (!living.some(p => isWolfRole(p.role))) winner = 'good';
-  else if (game.config.victory === 'all') {
-    if (!living.some(p => !isWolfRole(p.role))) winner = 'wolf';
-  } else if (!living.some(p => p.role === 'villager') || !living.some(p => !isWolfRole(p.role) && p.role !== 'villager')) winner = 'wolf';
+  let winner = null, factionId = null, winnerLabel = null;
+  if (activeThirdLovers(game)) {
+    const loversFaction = `lovers:${game.lovers.cupidId}`;
+    const coreMembers = new Set([game.lovers.cupidId, ...game.lovers.ids]);
+    if (living.every(p => coreMembers.has(p.id) || playerObjective(game, p.id).factionId === loversFaction)) {
+      winner = 'third'; factionId = loversFaction; winnerLabel = '情侣第三方胜利';
+    }
+  } else {
+    if ((game.beautyExilePriority || game.pufferfishVictoryPriority) && wolfVictoryReached(game)) winner = 'wolf';
+    else if (!living.some(p => isWolfRole(p.role))) winner = 'good';
+    else if (wolfVictoryReached(game)) winner = 'wolf';
+    if (winner) {
+      const fox = living.find(p => p.role === 'cursedFox' && playerObjective(game, p.id).factionId === `fox:${p.id}`);
+      if (fox) { winner = 'third'; factionId = `fox:${fox.id}`; winnerLabel = '咒狐胜利'; }
+    }
+  }
   if (!winner && includeAfkDraw && living.length && living.every(p => p.afk)) winner = 'draw';
   if (!winner) return false;
   preserveLegacyWolfAttack(game, now);
   const pending = game.players.filter(p => isPendingDeath(game, p.id));
   game.pendingHunters = [];
   game.pendingBadgeId = null;
+  game.pendingPufferfish = [];
+  game.pendingPufferfishDeaths = [];
   for (const p of pending) finishElimination(game, p.id, now);
   if (!player(game, game.sheriffId)?.alive) game.sheriffId = null;
   game.lastWordsQueue = [];
@@ -697,12 +897,15 @@ function checkWinner(game, now, includeAfkDraw = true) {
   game.inactivityDeadline = null;
   game.resume = null;
   game.winner = winner;
+  game.factionId = factionId ?? winner;
+  game.winnerLabel = winnerLabel ?? { good: '好人胜利', wolf: '狼人胜利', draw: '平局' }[winner];
+  game.winnerIds = winner === 'draw' ? [] : game.players.filter(p => playerObjective(game, p.id).factionId === game.factionId).map(p => p.id);
   game.phase = 'finished';
   game.deadline = null;
   game.currentSpeakerId = null;
   game.actions = Object.create(null);
   const outcomes = { good: '所有狼人已出局，好人阵营获胜。', wolf: '狼人达成胜利条件，狼人阵营获胜。', draw: '所有存活玩家均已挂机，本局平局。' };
-  addLog(game, outcomes[winner], now);
+  addLog(game, outcomes[winner] ?? `${game.winnerLabel}。`, now);
   return true;
 }
 
@@ -710,10 +913,19 @@ function resolveNightRole(game, phase, now) {
   if (!LEGACY_NIGHT_PHASES.includes(phase)) { resolveExpandedNightRole(game, phase, now); return; }
   if (phase === 'wolf') {
     game.night.victim = plurality(wolfBallots(game));
-    const ballots = live(game).filter(p => isWolfKnifeParticipant(game, p.id)).map(p => ({ playerId: p.id, targetId: game.night.wolfBlocked || isAbilityBlocked(game, p) ? null : game.actions[p.id]?.targetId ?? null }));
+    const ballots = live(game).filter(p => isWolfKnifeParticipant(game, p.id)).map(p => ({ playerId: p.id, targetId: game.night.wolfBlocked || isAbilityBlocked(game, p) ? null : actionForNight(game, phase, p.id)?.targetId ?? null }));
     const voteText = ballots.map(v => `${targetLabel(game, v.playerId)}→${targetLabel(game, v.targetId)}`).join('，');
     const entry = addAudit(game, `狼人投票：${voteText}；最终袭击：${targetLabel(game, game.night.victim)}。`, now);
     entry.wolfAttack = { targetId: game.night.victim, ballots };
+    for (const actor of live(game)) {
+      const action = actionForNight(game, phase, actor.id);
+      if (canDoubleKnife(game, actor) && !game.night.wolfBlocked && !isAbilityBlocked(game, actor) && action?.secondTargetId) {
+        (game.night.extraWolfAttacks ??= []).push({ targetId: action.secondTargetId, sourceId: actor.id });
+        actor.mechanical.used = true;
+        addAudit(game, `${actor.seat} 号机械狼发动额外袭击：${targetLabel(game, action.secondTargetId)}。`, now);
+      }
+    }
+    if (game.night.extraWolfAttacks?.length) entry.wolfAttack.extraAttacks = game.night.extraWolfAttacks.map(attack => ({ playerId: attack.sourceId, targetId: attack.targetId }));
     return;
   }
   const actors = live(game).filter(p => p.role === phase);
@@ -736,30 +948,51 @@ function resolveNightRole(game, phase, now) {
       actor.potions ??= { ...potionsFor(game, actor) };
       if (action?.choice === 'save') {
         game.night.saved = true;
+        (game.night.savedTargets ??= []).push(action.targetId ?? game.night.victim);
         actor.potions.save = false;
       } else if (action?.choice === 'poison') {
         game.night.poisonSelections = { ...(game.night.poisonSelections ?? {}), [actor.id]: target.id };
         const poisoned = effectiveTargetId(game, target.id);
-        if (!game.night.poisons.includes(poisoned)) game.night.poisons.push(poisoned);
+        poisonTarget(game, actor, poisoned, 'witch');
         actor.potions.poison = false;
       }
-      addAudit(game, `${actor.seat} 号女巫${action?.choice === 'save' ? `使用解药救助 ${targetLabel(game, game.night.victim)}` : action?.choice === 'poison' ? `使用毒药毒杀 ${targetLabel(game, action.targetId)}` : '未使用药剂'}。`, now);
+      addAudit(game, `${actor.seat} 号女巫${action?.choice === 'save' ? `使用解药救助 ${targetLabel(game, action.targetId ?? game.night.victim)}` : action?.choice === 'poison' ? `使用毒药毒杀 ${targetLabel(game, action.targetId)}` : '未使用药剂'}。`, now);
     }
   }
 }
 
 function resolveExpandedNightRole(game, phase, now) {
-  const actors = live(game).filter(p => phase === 'luckySkill' ? p.gift && !p.gift.used : p.role === phase).sort((a, b) => a.seat - b.seat);
+  const actors = live(game).filter(p => phase === 'luckySkill' ? p.gift && !p.gift.used : ['mechanicalGuard', 'mechanicalSkill'].includes(phase) ? p.role === 'mechanicalWolf' && p.mechanical && !p.mechanical.used && game.round > p.mechanical.learnedRound && (phase === 'mechanicalGuard' ? p.mechanical.kind === 'guard' : ['seer', 'poison'].includes(p.mechanical.kind)) : p.role === phase).sort((a, b) => a.seat - b.seat);
   for (const actor of actors) {
     const blocked = phase !== 'nightmare' && isAbilityBlocked(game, actor);
     let action = blocked ? null : actionForNight(game, phase, actor.id);
-    if (!blocked && ['nightmare', 'dreamer'].includes(phase) && !action?.targetId) {
+    if (!blocked && ['nightmare', 'dreamer', 'cupid', 'lonelyGirl'].includes(phase) && !action?.targetId) {
       const target = nightTargets(game, actor, phase)[0];
       action = target ? { targetId: target.id } : null;
+      if (phase === 'cupid' && action) action.secondTargetId = nightTargets(game, actor, phase).find(p => p.id !== action.targetId)?.id ?? null;
     }
     const selected = player(game, action?.targetId);
     const target = selected ? player(game, phase === 'nightmare' ? selected.id : effectiveTargetId(game, selected.id)) : null;
-    if (phase === 'nightmare') {
+    if (phase === 'thief') {
+      const cards = thiefCards(game), card = cards.find(c => c.id === action?.cardId && c.allowed) ?? cards.find(c => c.allowed);
+      actor.originalRole ??= 'thief';
+      actor.role = card.role;
+      if (card.role === 'witch') actor.potions = { save: true, poison: true };
+      if (card.role === 'guard') actor.previousGuard = null;
+      privateMessage(game, actor, `你选择了${ROLE_INFO[card.role].name}，接下来按该身份行动。`);
+      addAudit(game, `${actor.seat} 号盗贼选择${ROLE_INFO[card.role].name}。`, now);
+    } else if (phase === 'cupid') {
+      const second = player(game, action?.secondTargetId);
+      if (selected && second && selected.id !== second.id) {
+        const teamOf = p => isWolfRole(p.role) ? 'wolf' : p.role === 'cursedFox' ? 'third' : 'good';
+        const team = teamOf(selected) === teamOf(second) ? teamOf(selected) : 'third';
+        game.lovers = { cupidId: actor.id, ids: [selected.id, second.id], team };
+        addAudit(game, `${actor.seat} 号丘比特连接 ${selected.seat} 号和 ${second.seat} 号，胜利目标为${team === 'third' ? '情侣第三方' : team === 'wolf' ? '狼人' : '好人'}。`, now);
+      }
+    } else if (phase === 'lonelyGirl') {
+      actor.admirationTargetId = selected?.id ?? null;
+      addAudit(game, `${actor.seat} 号孤独少女选择崇拜 ${targetLabel(game, selected?.id)}。`, now);
+    } else if (phase === 'nightmare') {
       actor.nightmareAwakened = true;
       actor.previousFear = selected?.id ?? null;
       if (selected) {
@@ -784,14 +1017,14 @@ function resolveExpandedNightRole(game, phase, now) {
         privateMessage(game, actor, '目标已持有未使用的幸运技能，本次赠予未生效，仍可再次赠予。'); continue;
       }
       actor.merchantUsed = true;
-      if (isWolfRole(target.role)) (game.night.merchantBackfires ??= []).push(actor.id);
+      if (isWolfRole(target.role)) queueNightDamage(game, actor.id, 'merchant', actor.id, phase);
       else target.gift = { kind: action.choice, used: false, receivedRound: game.round };
       privateMessage(game, actor, '本局赠予机会已使用。');
       addAudit(game, `${actor.seat} 号奇迹商人向 ${selected.seat} 号赠予${{ seer: '查验', poison: '毒药', guard: '守护' }[action.choice]}${isWolfRole(target.role) ? '，因实际目标为狼人而反噬' : ''}。`, now);
     } else if (phase === 'dreamer') {
       if (target) {
         game.night.dreams = { ...(game.night.dreams ?? {}), [actor.id]: target.id };
-        if (actor.previousDream === target.id) (game.night.dreamKills ??= []).push(target.id);
+        if (actor.previousDream === target.id) queueNightDamage(game, target.id, 'dream', actor.id, phase);
       }
       actor.previousDream = target?.id ?? null;
       actor.previousDreamSelection = selected?.id ?? null;
@@ -802,21 +1035,49 @@ function resolveExpandedNightRole(game, phase, now) {
       addAudit(game, `${actor.seat} 号狼美人魅惑：${targetLabel(game, selected?.id)}。`, now);
     } else if (phase === 'demonHunter') {
       if (target && game.round > 1) {
-        (game.night.hunts ??= []).push(isWolfRole(target.role) ? target.id : actor.id);
+        queueNightDamage(game, isWolfRole(target.role) ? target.id : actor.id, 'hunt', actor.id, phase);
         addAudit(game, `${actor.seat} 号猎魔人狩猎 ${selected.seat} 号，${isWolfRole(target.role) ? '命中狼人' : '自身反噬'}。`, now);
       }
+    } else if (phase === 'mechanicalWolf') {
+      if (!target || actor.mechanical) continue;
+      const learnedRole = target.role;
+      const kind = ['seer', 'mirrorGirl'].includes(learnedRole) ? 'seer' : learnedRole === 'witch' ? 'poison' : learnedRole === 'guard' ? 'guard' : learnedRole === 'hunter' ? 'gun' : isWolfRole(learnedRole) ? 'doubleKnife' : 'none';
+      actor.mechanical = { learnedRole, kind, learnedRound: game.round, used: false };
+      investigateRole(game, actor, selected, now, '机械狼学习', true);
+      privateMessage(game, actor, kind === 'none' ? `你学习了${ROLE_INFO[learnedRole].name}；该角色不在复制技能范围内，只获得身份信息和查验伪装。` : `你学习了${ROLE_INFO[learnedRole].name}，获得${{ seer: '具体身份查验', poison: '一次毒药', guard: '一次强盾', gun: '死亡开枪', doubleKnife: '接刀后的一次额外袭击' }[kind]}${kind === 'gun' ? '，当夜生效。' : '，从下一夜起可用。'}`);
+    } else if (phase === 'mechanicalGuard') {
+      if (target) {
+        (game.night.strongGuards ??= []).push(target.id);
+        actor.mechanical.used = true;
+        addAudit(game, `${actor.seat} 号机械狼使用强盾，目标 ${targetLabel(game, selected.id)}。`, now);
+      }
+    } else if (phase === 'mechanicalSkill') {
+      if (target && actor.mechanical.kind === 'seer') investigateRole(game, actor, selected, now, '机械狼查验');
+      else if (target && actor.mechanical.kind === 'poison') {
+        poisonTarget(game, actor, target.id, phase); actor.mechanical.used = true;
+        addAudit(game, `${actor.seat} 号机械狼使用毒药，目标 ${targetLabel(game, selected.id)}。`, now);
+      }
+    } else if (['gargoyle', 'mirrorGirl', 'pureWhiteGirl', 'wolfShaman'].includes(phase)) {
+      if (!target) continue;
+      const result = investigateRole(game, actor, selected, now);
+      if (phase === 'mirrorGirl') (actor.mirrorTargets ??= []).push(selected.id);
+      if (game.round > 1 && ((phase === 'pureWhiteGirl' && isWolfRole(result.role)) || (phase === 'wolfShaman' && result.role === 'pureWhiteGirl'))) queueNightDamage(game, target.id, 'inspection', actor.id, phase);
+    } else if (phase === 'crow') {
+      actor.previousCurse = selected?.id ?? null;
+      if (target) (game.night.curses ??= []).push({ targetId: target.id, sourceId: actor.id });
+      addAudit(game, `${actor.seat} 号乌鸦诅咒：${targetLabel(game, selected?.id)}。`, now);
     } else if (phase === 'gravekeeper') {
       const exile = game.lastExile;
       if (!blocked && exile?.round === game.round - 1) {
         const results = actor.graveResults ??= [];
         if (!results.some(r => r.round === exile.round)) results.push({ ...exile });
-        addAudit(game, `${actor.seat} 号守墓人获知上一白天放逐者为${exile.team === 'wolf' ? '狼人' : '好人'}。`, now);
+        addAudit(game, `${actor.seat} 号守墓人获知上一白天放逐者为${exile.team === 'wolf' ? '狼人' : exile.team === 'third' ? '第三方' : '好人'}。`, now);
       }
     } else if (phase === 'luckySkill') {
       if (!target || actor.gift.used) continue;
       const kind = actor.gift.kind;
       if (kind === 'seer') investigate(game, actor, selected, now, '幸运查验');
-      else if (kind === 'poison') (game.night.poisons ??= []).push(target.id);
+      else if (kind === 'poison') poisonTarget(game, actor, target.id, phase);
       else if (kind === 'guard') recordGuard(game, actor, selected.id);
       else continue;
       actor.gift.used = true;
@@ -872,7 +1133,8 @@ function finishPhase(game, now) {
     finishOrResume(game, resume, now);
     return;
   } else if (phase === 'vote') {
-    const leaders = leadingTargets(game.actions, game.sheriffId);
+    const extraVotes = exileExtraVotes(game);
+    const leaders = leadingTargets(game.actions, game.sheriffId, extraVotes);
     const targetId = leaders.length === 1 ? leaders[0] : null;
     const voters = eligible(game);
     const votes = game.players.filter(p => voters.includes(p.id)).map(p => {
@@ -880,6 +1142,12 @@ function finishPhase(game, now) {
       return `${p.seat}${p.id === game.sheriffId ? '（1.5票）' : ''}→${target ? target.seat : '弃票'}`;
     }).join('，');
     addLog(game, `投票结果：${votes}。`, now);
+    for (const target of game.players.filter(p => p.role === 'pufferfish')) {
+      const prior = game.pufferfishVoters?.[target.id] ?? [];
+      const current = voters.filter(id => game.actions[id]?.targetId === target.id);
+      game.pufferfishVoters = { ...(game.pufferfishVoters ?? {}), [target.id]: [...new Set([...prior, ...current])] };
+    }
+    if (Object.keys(extraVotes).length) addLog(game, `乌鸦额外票：${Object.entries(extraVotes).map(([id, count]) => `${targetLabel(game, id)} +${count}`).join('，')}。`, now);
     if (leaders.length > 1 && !game.runoff) {
       game.runoff = true;
       game.voteTargets = leaders;
@@ -887,6 +1155,7 @@ function finishPhase(game, now) {
       beginDiscussion(game, now, leaders);
       return;
     }
+    game.voteCompletedRound = game.round;
     if (targetId && player(game, targetId).role === 'fool' && !player(game, targetId).foolRevealed) {
       const fool = player(game, targetId); fool.foolRevealed = true; fool.revealed = true;
       if (game.sheriffId === targetId) { game.sheriffId = null; addLog(game, '愚者翻牌，警徽随之流失。', now); }
@@ -900,13 +1169,39 @@ function finishPhase(game, now) {
         addLog(game, `${target.seat} 号血月使徒作为最后的狼人被放逐，延命至下一夜结束。`, now);
       } else {
         if (target.role === 'wolfBeauty' && lastWolf) game.beautyExilePriority = true;
-        eliminate(game, targetId, 'vote', now);
-        game.lastExile = { round: game.round, id: target.id, seat: target.seat, name: target.name, team: ROLE_INFO[target.role].team };
-        game.lastWordsQueue.push(targetId);
-        addLog(game, `${target.seat} 号玩家被放逐。`, now);
+        if (eliminate(game, targetId, 'vote', now)) {
+          game.lastExile = { round: game.round, id: target.id, seat: target.seat, name: target.name, team: isWolfRole(target.role) ? 'wolf' : target.role === 'cursedFox' ? 'third' : 'good' };
+          game.lastWordsQueue.push(targetId);
+          addLog(game, `${target.seat} 号玩家被放逐。`, now);
+        }
       }
     } else addLog(game, '票数相同或全员弃票，本轮无人被放逐。', now);
+    game.pendingPufferfish = game.players.filter(p => p.role === 'pufferfish' && !p.pufferfishUsed && (isStanding(game, p) || game.pendingPufferfishDeaths?.includes(p.id))).map(p => p.id);
+    if (game.rulesVersion === 3) game.pendingVoteExpiry = true;
     finishOrResume(game, 'night', now);
+    return;
+  } else if (phase === 'pufferfish') {
+    const participants = [...(game.pendingPufferfish ?? [])], pendingDeaths = [...(game.pendingPufferfishDeaths ?? [])];
+    const events = [];
+    for (const id of participants) {
+      const actor = player(game, id);
+      if (game.actions[id]?.choice === 'use') {
+        actor.pufferfishUsed = true; actor.revealed = true;
+        for (const targetId of game.pufferfishVoters?.[id] ?? []) events.push({ targetId, cause: 'pufferfish', sourceId: id });
+        addLog(game, `${actor.seat} 号河豚翻牌，反击本轮投给自己的玩家。`, now);
+      } else addAudit(game, `${actor.seat} 号河豚保留技能。`, now);
+    }
+    game.pendingPufferfish = [];
+    const casualties = eliminateBatch(game, events, 'day', now);
+    if (casualties.length) {
+      game.pufferfishVictoryPriority = true;
+      addLog(game, `河豚反击及相关连锁：${casualties.map(id => targetLabel(game, id)).join('、')} 出局。`, now);
+    }
+    game.pendingPufferfishDeaths = [];
+    for (const id of pendingDeaths) finishElimination(game, id, now);
+    const resume = game.resume;
+    game.resume = null;
+    finishOrResume(game, resume, now);
     return;
   } else if (phase === 'hunter') {
     const id = game.pendingHunters.shift();
@@ -950,7 +1245,10 @@ export function advance(game, now = Date.now()) {
 }
 
 function canExplode(game, actor) {
-  return Boolean(isStanding(game, actor) && isWolfRole(actor.role) && !['hiddenWolf', 'wolfBeauty'].includes(actor.role) && (actor.role === 'whiteWolfKing' ? ['discussion', 'sheriff_speech'] : ['discussion', 'vote', 'sheriff_speech']).includes(game.phase));
+  return Boolean(isStanding(game, actor) && isWolfRole(actor.role) && !['hiddenWolf', 'wolfBeauty', 'gargoyle', 'evilKnight', 'mechanicalWolf'].includes(actor.role) && (actor.role === 'whiteWolfKing' ? ['discussion', 'sheriff_speech'] : ['discussion', 'vote', 'sheriff_speech']).includes(game.phase));
+}
+function canDoubleKnife(game, actor) {
+  return Boolean(actor?.role === 'mechanicalWolf' && actor.mechanical?.kind === 'doubleKnife' && !actor.mechanical.used && game.round > actor.mechanical.learnedRound && isWolfKnifeParticipant(game, actor.id));
 }
 function canDuel(game, actor) { return Boolean(actor?.alive && actor.role === 'knight' && !(game.knightUsed ?? []).includes(actor.id) && game.phase === 'discussion'); }
 
@@ -970,7 +1268,7 @@ export function act(game, playerId, action, now = Date.now()) {
   assert(action && typeof action === 'object', '行动格式不正确');
   const actor = player(game, playerId);
   assert(actor, '你不是本局玩家');
-  if (action.turnDeadline != null && (VOTE_PHASES.includes(action.type) || ['pass', 'typing'].includes(action.type))) {
+  if (action.turnDeadline != null && (VOTE_PHASES.includes(action.type) || ['pass', 'typing', 'pufferfish'].includes(action.type))) {
     assert(action.turnDeadline === game.deadline, '该阶段已结束，请刷新对局状态');
   }
   if (action.type === 'typing') {
@@ -1054,31 +1352,43 @@ export function act(game, playerId, action, now = Date.now()) {
     if (action.turnDeadline != null) assert(action.turnDeadline === game.deadline + turn.offset, '行动时间已变更，请刷新对局状态');
   }
   assert(turn || VOTE_PHASES.includes(game.phase) || !own(game.actions, playerId), '你已经提交了本轮行动');
+  if (actionPhase === 'thief') {
+    const card = thiefCards(game).find(c => c.id === action.cardId);
+    assert(card?.allowed, '请选择合法的盗贼候选身份，有狼人时必须选择狼人');
+    game.night.abilityActions = { ...(game.night.abilityActions ?? {}), thief: { ...actionsForNight(game, 'thief'), [playerId]: { cardId: card.id } } };
+    return game;
+  }
   const targetId = action.targetId ?? null;
   assert(targetId === null || typeof targetId === 'string', '目标编号不正确');
   const target = targetId === null ? null : player(game, targetId);
   assert(targetId === null || isStanding(game, target), '请选择仍在场的玩家');
   if (turn && targetId !== null) assert(nightTargets(game, actor, actionPhase).some(p => p.id === targetId), '当前不能选择这名玩家');
-  if (turn && ['nightmare', 'dreamer'].includes(actionPhase)) assert(targetId !== null || nightTargets(game, actor, actionPhase).length === 0, '本技能必须选择一名玩家');
+  if (turn && ['nightmare', 'dreamer', 'cupid', 'lonelyGirl'].includes(actionPhase)) assert(targetId !== null || nightTargets(game, actor, actionPhase).length === 0, '本技能必须选择一名玩家');
   if (actionPhase === 'guard') assert(targetId === null || targetId !== actor.previousGuard, '不能连续两晚守护同一名玩家');
   if (actionPhase === 'seer') assert(targetId !== playerId, '不能查验自己');
   if (game.phase === 'vote') {
     assert(targetId !== playerId, '不能投票给自己');
     assert(!target?.foolRevealed, '不能投票给已翻牌的愚者');
+    assert(!target?.whiteCatRevealed, '不能投票给已翻牌延命的白猫');
     assert(targetId === null || !game.runoff || game.voteTargets.includes(targetId), '第二轮只能投给平票玩家');
   }
   if (game.phase === 'sheriff_vote') assert(targetId === null || game.sheriffCandidates.includes(targetId), '只能投给正在竞选的玩家');
   if (game.phase === 'sheriff_transfer') assert(!target?.foolRevealed, '不能将警徽交给已翻牌的愚者');
   let choice;
   let secondTargetId;
-  if (actionPhase === 'magician') {
+  if (['magician', 'cupid'].includes(actionPhase)) {
     secondTargetId = action.secondTargetId ?? null;
     assert(secondTargetId === null || typeof secondTargetId === 'string', '第二个目标编号不正确');
-    assert((targetId === null) === (secondTargetId === null), '交换必须同时选择两名玩家，或同时留空');
+    assert((targetId === null) === (secondTargetId === null), '必须同时选择两名玩家');
+    if (actionPhase === 'cupid') assert(targetId !== null && secondTargetId !== null, '丘比特必须选择两名不同玩家');
     if (targetId !== null) {
       assert(secondTargetId !== targetId, '交换目标不能相同');
       assert(nightTargets(game, actor, actionPhase).some(p => p.id === secondTargetId), '第二名玩家不能参与本次交换');
     }
+  }
+  if (actionPhase === 'wolf') {
+    secondTargetId = action.secondTargetId ?? null;
+    assert(secondTargetId === null || (typeof secondTargetId === 'string' && canDoubleKnife(game, actor) && targetId !== null && nightTargets(game, actor, 'wolf').some(p => p.id === secondTargetId)), '当前不能使用这次额外袭击');
   }
   if (actionPhase === 'miracleMerchant') {
     choice = action.choice ?? 'skip';
@@ -1094,14 +1404,18 @@ export function act(game, playerId, action, now = Date.now()) {
     choice = action.choice ?? 'skip';
     assert(['skip', 'save', 'poison'].includes(choice), '女巫行动不正确');
     if (choice === 'save') {
-      assert(potionsFor(game, actor).save && game.night.victim, '当前不能使用解药');
-      assert(canSave(game, actor), '本晚不能自救');
-      assert(targetId === game.night.victim, '请选择本夜被刀的玩家使用解药');
+      assert(potionsFor(game, actor).save && wolfVictimIds(game).length, '当前不能使用解药');
+      assert(targetId !== actor.id || saveTargets(game, actor).includes(targetId), '本晚不能自救');
+      assert(saveTargets(game, actor).includes(targetId), '请选择本夜被刀且允许救助的玩家使用解药');
     } else if (choice === 'poison') assert(potionsFor(game, actor).poison && target, '请选择毒药目标，且必须保有毒药');
     else assert(targetId === null, '放弃用药时不能选择目标');
   }
-  const submittedAction = { targetId, ...(choice ? { choice } : {}), ...(actionPhase === 'magician' ? { secondTargetId } : {}) };
-  if (turn && !LEGACY_NIGHT_PHASES.includes(actionPhase)) {
+  if (actionPhase === 'pufferfish') {
+    choice = action.choice ?? 'skip';
+    assert(['skip', 'use'].includes(choice) && targetId === null, '请选择发动河豚技能或保留');
+  }
+  const submittedAction = { targetId, ...(choice ? { choice } : {}), ...(['magician', 'cupid'].includes(actionPhase) || (actionPhase === 'wolf' && secondTargetId) ? { secondTargetId } : {}) };
+  if (turn && (game.night.scheduleVersion === 3 || !LEGACY_NIGHT_PHASES.includes(actionPhase))) {
     game.night.abilityActions = { ...(game.night.abilityActions ?? {}), [actionPhase]: { ...actionsForNight(game, actionPhase), [playerId]: submittedAction } };
   } else game.actions = { ...game.actions, [playerId]: submittedAction };
   if (game.phase !== 'night' && !VOTE_PHASES.includes(game.phase) && eligible(game).every(id => own(game.actions, id))) finishPhase(game, now);
@@ -1135,8 +1449,11 @@ export function viewGame(game, viewerId) {
     return {
       id: p.id, name: p.name, seat: p.seat, alive: p.alive, afk: Boolean(p.afk),
       ...(p.foolRevealed ? { foolRevealed: true } : {}),
+      ...(p.whiteCatRevealed ? { whiteCatRevealed: true } : {}),
       ...(knowsRole ? { role: p.role } : {}),
       ...(publicRole ? { publicRole: p.role } : {}),
+      ...(publicRole && privateTeam(game, p) != null ? { publicTeam: privateTeam(game, p) } : {}),
+      ...(game.phase === 'finished' ? { team: playerTeam(game, p.id), ...(p.originalRole ? { originalRole: p.originalRole } : {}), ...(p.mechanical ? { learnedRole: p.mechanical.learnedRole } : {}) } : {}),
     };
   };
   let visiblePhase = game.phase;
@@ -1151,14 +1468,17 @@ export function viewGame(game, viewerId) {
       phaseLabel = '技能结算';
     }
   }
+  if (game.phase === 'pufferfish' && !game.pendingPufferfish?.includes(viewerId)) {
+    visiblePhase = 'resolution'; phaseLabel = '技能结算';
+  }
   let action = null;
   const actionPhase = turn?.role ?? game.phase;
   const privateInfo = {};
-  if (viewer.role === 'seer' || own(game.investigations, viewerId)) privateInfo.results = (own(game.investigations, viewerId) ? game.investigations[viewerId] : []).map(r => ({ ...r }));
+  if (['seer', 'gargoyle', 'mirrorGirl', 'pureWhiteGirl', 'wolfShaman', 'mechanicalWolf'].includes(viewer.role) || own(game.investigations, viewerId)) privateInfo.results = (own(game.investigations, viewerId) ? game.investigations[viewerId] : []).map(r => ({ ...r }));
   if (hasWolfView) {
     privateInfo.wolfTeammates = game.players.filter(p => knowsWolfIdentity(game, viewer, p) && p.id !== viewerId).map(p => ({ id: p.id, name: p.name, seat: p.seat, role: p.role }));
     if (wolfChatVisible) privateInfo.wolfHistory = wolfHistory(game);
-    if (turn?.role === 'wolf' && wolfChatVisible) privateInfo.wolfVotes = Object.entries(wolfBallots(game)).map(([playerId, action]) => ({ playerId, targetId: action.targetId }));
+    if (turn?.role === 'wolf' && wolfChatVisible) privateInfo.wolfVotes = Object.entries(wolfBallots(game)).map(([playerId, action]) => ({ playerId, targetId: action.targetId, ...(action.secondTargetId ? { secondTargetId: action.secondTargetId } : {}) }));
   }
   if (viewer.gift) privateInfo.gift = { ...viewer.gift };
   if (viewer.skillMessages?.length) privateInfo.skillMessages = viewer.skillMessages.map(entry => ({ ...entry }));
@@ -1171,46 +1491,70 @@ export function viewGame(game, viewerId) {
   if (viewer.role === 'demonHunter') privateInfo.roleState = { availableFromRound: 2 };
   if (viewer.role === 'hiddenWolf') privateInfo.roleState = { inheritedKnife: isWolfKnifeParticipant(game, viewerId) };
   if (viewer.role === 'bloodMoonApostle') privateInfo.roleState = { delayedDeath: Boolean(viewer.bloodMoonDoomRound) };
+  if (viewer.role === 'gargoyle') privateInfo.roleState = { inheritedKnife: isWolfKnifeParticipant(game, viewerId) };
+  if (viewer.role === 'mirrorGirl') privateInfo.roleState = { usedTargetIds: [...(viewer.mirrorTargets ?? [])] };
+  if (viewer.role === 'crow') privateInfo.roleState = { previousTargetId: viewer.previousCurse ?? null };
+  if (viewer.role === 'whiteCat') privateInfo.roleState = { delayedDeath: Boolean(viewer.whiteCatRevealed), expiresAfterVoteRound: viewer.whiteCatDoomVoteRound ?? null };
+  if (viewer.role === 'pufferfish') privateInfo.roleState = { used: Boolean(viewer.pufferfishUsed) };
+  if (viewer.role === 'mechanicalWolf') {
+    privateInfo.roleState = { kind: viewer.mechanical?.kind ?? null, used: Boolean(viewer.mechanical?.used), availableFromRound: viewer.mechanical ? viewer.mechanical.learnedRound + (viewer.mechanical.kind === 'gun' ? 0 : 1) : null, inheritedKnife: isWolfKnifeParticipant(game, viewerId) };
+    if (viewer.mechanical) privateInfo.learnedRole = viewer.mechanical.learnedRole;
+  }
+  const relationships = [];
+  const relationPlayer = id => { const p = player(game, id); return { id: p.id, seat: p.seat, name: p.name }; };
+  if (game.lovers?.cupidId === viewerId) relationships.push({ kind: 'cupid', players: game.lovers.ids.map(relationPlayer), objectiveKnown: false });
+  if (game.lovers?.ids.includes(viewerId)) relationships.push({ kind: 'lover', players: game.lovers.ids.filter(id => id !== viewerId).map(relationPlayer), objectiveKnown: false });
+  if (viewer.admirationTargetId) relationships.push({ kind: 'admiration', players: [relationPlayer(viewer.admirationTargetId)], objectiveKnown: false });
+  if (relationships.length) privateInfo.relationships = relationships;
   if (game.phase === 'night' && isStanding(game, viewer) && !turn) {
     if (game.night.fears?.includes(viewerId)) privateInfo.blockedReason = '你本夜受到恐惧，主动技能和幸运技能已封锁。';
-    else if (game.night.sealed && !isWolfRole(viewer.role)) privateInfo.blockedReason = '血月封印了本夜的好人主动技能和幸运技能。';
+    else if (game.night.sealed && ROLE_INFO[viewer.role]?.team === 'good') privateInfo.blockedReason = '血月封印了本夜的好人主动技能和幸运技能。';
     else if (game.night.wolfBlocked && nightWindowForRole(game, 'wolf') && isWolfKnifeParticipant(game, viewerId)) privateInfo.blockedReason = '本夜狼刀受到恐惧，狼队不能袭击。';
   }
   if (viewer.role === 'witch') {
     privateInfo.potions = { ...potionsFor(game, viewer) };
     // An empty attack is explicit. After using the antidote, a victim's identity stays hidden.
-    if (turn?.role === 'witch' && (privateInfo.potions.save || !game.night.victim)) {
-      const victim = player(game, game.night.victim);
+    if (turn?.role === 'witch' && (privateInfo.potions.save || !wolfVictimIds(game).length)) {
+      const victims = wolfVictimIds(game).map(id => player(game, id));
+      const victim = victims[0];
       privateInfo.nightVictim = victim ? { id: victim.id, name: victim.name, seat: victim.seat } : null;
+      if (game.night.scheduleVersion === 3) privateInfo.nightVictims = victims.map(p => ({ id: p.id, name: p.name, seat: p.seat }));
     }
   }
   if (actionable) {
     let targets = turn ? nightTargets(game, viewer, actionPhase) : live(game);
     if (actionPhase === 'guard' && !own(viewer, 'previousGuard') && game.previousGuard) targets = targets.filter(p => p.id !== game.previousGuard);
-    if (game.phase === 'vote') targets = targets.filter(p => !p.foolRevealed && p.id !== viewerId && (!game.runoff || game.voteTargets.includes(p.id)));
+    if (game.phase === 'vote') targets = targets.filter(p => !p.foolRevealed && !p.whiteCatRevealed && p.id !== viewerId && (!game.runoff || game.voteTargets.includes(p.id)));
     if (game.phase === 'sheriff_vote') targets = targets.filter(p => game.sheriffCandidates.includes(p.id));
     if (game.phase === 'sheriff_transfer') targets = targets.filter(p => !p.foolRevealed);
-    if (game.phase === 'sheriff_signup' || game.phase === 'sheriff_direction') targets = [];
+    if (['sheriff_signup', 'sheriff_direction', 'pufferfish'].includes(game.phase)) targets = [];
     action = { type: actionPhase, ...(turn ? { deadline: game.deadline + turn.offset } : {}), targets: targets.map(p => ({ id: p.id, name: p.name, seat: p.seat })) };
     if (turn && submitted) action.selected = { ...ownAction };
     if (turn) {
-      action.required = ['nightmare', 'dreamer'].includes(actionPhase) && targets.length > 0;
+      action.required = actionPhase === 'thief' || (['nightmare', 'dreamer', 'cupid', 'lonelyGirl'].includes(actionPhase) && targets.length > 0);
       action.canSkip = !action.required;
+      if (actionPhase === 'thief') action.cards = thiefCards(game);
       if (actionPhase === 'miracleMerchant') action.choices = ['skip', 'seer', 'poison', 'guard'];
       if (actionPhase === 'luckySkill') action.skill = viewer.gift.kind;
+      if (['mechanicalGuard', 'mechanicalSkill'].includes(actionPhase)) action.skill = viewer.mechanical.kind;
+      if (actionPhase === 'wolf' && canDoubleKnife(game, viewer)) { action.canSecondTarget = true; action.secondTargetOptional = true; }
     }
     if (canPass) action = { type: 'pass', targets: [] };
     if (game.phase === 'sheriff_signup') action.choices = ['join', 'skip'];
     if (game.phase === 'sheriff_direction') action.choices = ['left', 'right'];
+    if (game.phase === 'pufferfish') action.choices = ['skip', 'use'];
     if (actionPhase === 'witch') {
       action.choices = ['skip'];
       if (canSave(game, viewer)) action.choices.push('save');
       if (privateInfo.potions.poison) action.choices.push('poison');
+      if (game.night.scheduleVersion === 3) action.saveTargets = saveTargets(game, viewer).map(id => relationPlayer(id));
     }
   }
   return {
-    config: { ...game.config, roles: { ...game.config.roles } }, phase: visiblePhase, phaseLabel, round: game.round,
-    nightStages, deadline: game.deadline, winner: game.winner, players: game.players.map(publicPlayer), myRole: viewer.role,
+    config: { ...game.config, roles: { ...game.config.roles }, ...(game.config.thiefChoices ? { thiefChoices: [...game.config.thiefChoices] } : {}) }, phase: visiblePhase, phaseLabel, round: game.round,
+    nightStages, deadline: game.deadline, winner: game.winner, players: game.players.map(publicPlayer), myRole: viewer.role, myTeam: privateTeam(game, viewer),
+    ...(game.phase === 'finished' ? { winnerLabel: game.winnerLabel ?? { good: '好人胜利', wolf: '狼人胜利', draw: '平局', third: '第三方胜利' }[game.winner], winnerIds: game.winnerIds ? [...game.winnerIds] : game.players.filter(p => playerWon(game, p.id)).map(p => p.id), factionId: game.factionId ?? game.winner } : {}),
+    ...(game.bearResult ? { bearResult: { ...game.bearResult } } : {}),
     log: (game.phase === 'finished' ? [...game.log, ...(game.audit ?? [])].sort((a, b) => a.at - b.at || a.seq - b.seq) : game.log).map(({ round, text, at }) => ({ round, text, at })), actionable, submitted, action, privateInfo,
     currentSpeakerId: game.currentSpeakerId, canSpeak: canChat(game, viewerId), canWolfChat: canChat(game, viewerId, 'wolf'),
     canReadWolfChat: wolfChatVisible, canReadWolfHistory: wolfChatVisible,
