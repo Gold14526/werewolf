@@ -1203,3 +1203,122 @@ test('nightmare and blood moon blocks hide target controls and the witch victim 
     assert.equal(actions(ui).length,0);
   }
 });
+
+test('thief chooses an authorized card instead of a player and cannot retain a draft after changing identity',async()=>{
+  const ui=await frontend();
+  const game=gameView({phase:'night',phaseLabel:'盗贼行动',myRole:'thief',myTeam:'good'});
+  game.action={type:'thief',deadline:game.deadline,required:true,canSkip:false,targets:[],cards:[
+    {id:'0',role:'villager',label:'第一张',allowed:false},{id:'1',role:'wolf',label:'第二张',allowed:true}]};
+  ui.putInRoom(game);await ui.click({do:'night-actions'});
+  assert.match(ui.html(),/data-card-id="0"[^>]*disabled/);
+  assert.doesNotMatch(ui.html(),/data-action="skip"|data-target=/);
+  await ui.click({cardId:'0'});await ui.click({action:'confirm'});await ui.click({action:'skip'});
+  assert.equal(actions(ui).length,0);
+  assert.equal(ui.app.state.cardId,null);
+  await ui.click({cardId:'1'});
+  assert.equal(actions(ui).length,0);
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'thief',targetId:null,cardId:'1',round:1,turnDeadline:game.deadline});
+  game.action.selected={cardId:'1'};game.submitted=true;ui.putInRoom(game);
+  assert.equal(ui.app.state.cardId,'1');
+  assert.match(ui.html(),/已确认：选择身份牌：狼人/);
+  game.myRole='wolf';game.myTeam='wolf';game.submitted=false;game.deadline+=30000;game.phaseLabel='狼人行动';
+  game.action={type:'wolf',deadline:game.deadline,targets:game.players.filter(p=>p.alive)};ui.putInRoom(game);
+  assert.equal(ui.app.state.cardId,null);assert.equal(ui.app.state.target,null);
+  const count=actions(ui).length;
+  await ui.click({cardId:'1'});await ui.click({action:'confirm'});
+  assert.equal(actions(ui).length,count);
+});
+
+test('cupid confirms two different lovers, can include self, and cannot submit a one-person or skipped link',async()=>{
+  const ui=await frontend();
+  const game=gameView({phase:'night',phaseLabel:'丘比特行动·孤独少女行动',myRole:'cupid',myTeam:null});
+  game.action={type:'cupid',deadline:game.deadline,targets:game.players.filter(p=>p.alive),required:true,canSkip:false};
+  ui.putInRoom(game);await ui.click({do:'night-actions'});
+  await ui.click({target:'me'});await ui.click({action:'confirm'});await ui.click({action:'skip'});
+  assert.equal(actions(ui).length,0);
+  await ui.click({target:'target'});await ui.click({target:'outside'});
+  assert.equal(ui.app.state.target,'me');assert.equal(ui.app.state.secondTarget,'target');
+  assert.match(ui.html(),/已选择 2 \/ 2 人/);
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'cupid',targetId:'me',secondTargetId:'target',round:1,turnDeadline:game.deadline});
+  game.action.selected={targetId:'me',secondTargetId:'target'};game.submitted=true;ui.putInRoom(game);
+  assert.match(ui.html(),/已确认：连接 1 号 测试玩家 与 2 号 目标玩家/);
+  assert.doesNotMatch(ui.html(),/data-action="skip"|lg-identity-tag third/);
+});
+
+test('mechanical wolf keeps its true identity and uses each learned skill without pretending to copy unsupported abilities',async()=>{
+  const ui=await frontend();
+  const game=gameView({phase:'night',phaseLabel:'机械狼学习行动',myRole:'mechanicalWolf',myTeam:'wolf',privateInfo:{}});
+  game.action={type:'mechanicalWolf',deadline:game.deadline,targets:[game.players[1]],canSkip:true};
+  ui.putInRoom(game);await ui.click({do:'night-actions'});
+  assert.match(ui.html(),/其他角色只提供身份信息和伪装，不复制技能/);
+  game.privateInfo={learnedRole:'cupid',roleState:{kind:'identity'}};ui.putInRoom(game);
+  assert.match(ui.html(),/学习对象身份：丘比特/);
+  assert.match(ui.html(),/只取得该身份伪装，不复制其主动或被动技能/);
+  assert.match(ui.html(),/真实底牌仍是机械狼/);
+  for(const [type,skill,learnedRole] of [['mechanicalSkill','seer','seer'],['mechanicalSkill','poison','witch'],['mechanicalGuard','guard','guard']]){
+    game.deadline+=30000;game.privateInfo={learnedRole,roleState:{kind:skill,used:false}};
+    game.action={type,skill,deadline:game.deadline,targets:[game.players[1]],canSkip:true};ui.putInRoom(game);
+    assert.equal(ui.app.state.room.game.myRole,'mechanicalWolf');
+    assert.equal(ui.app.state.target,null);
+    await ui.click({target:'target'});await ui.click({action:'confirm'});
+    assert.deepEqual(actions(ui).at(-1).body,{type,targetId:'target',round:1,turnDeadline:game.deadline});
+  }
+});
+
+test('mechanical extra knife is optional, may share the primary target, and has its own draft control',async()=>{
+  const ui=await frontend();
+  const game=gameView({phase:'night',phaseLabel:'狼人行动',myRole:'mechanicalWolf',myTeam:'wolf'});
+  game.action={type:'wolf',deadline:game.deadline,targets:game.players.filter(p=>p.alive),canSecondTarget:true,secondTargetOptional:true};
+  ui.putInRoom(game);await ui.click({do:'night-actions'});
+  await ui.click({target:'target'});await ui.click({secondTarget:'target'});
+  assert.equal(ui.app.state.target,'target');assert.equal(ui.app.state.secondTarget,'target');
+  await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'wolf',targetId:'target',secondTargetId:'target',round:1,turnDeadline:game.deadline});
+  game.action.selected={targetId:'target',secondTargetId:'target'};game.submitted=true;ui.putInRoom(game);
+  assert.match(ui.html(),/额外袭击 2 号 目标玩家/);
+  await ui.click({secondChoice:'none'});await ui.click({action:'confirm'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'wolf',targetId:'target',secondTargetId:null,round:1,turnDeadline:game.deadline});
+  game.action.canSecondTarget=false;delete game.action.selected;game.submitted=false;ui.putInRoom(game);
+  assert.equal(ui.app.state.target,null);assert.equal(ui.app.state.secondTarget,null);
+  assert.doesNotMatch(ui.html(),/data-second-target=/);
+  await ui.click({secondTarget:'target'});
+  assert.equal(ui.app.state.secondTarget,null);
+});
+
+test('a witch can save the second knife victim while the authoritative self-save filter and empty antidote stay private',async()=>{
+  const ui=await frontend();
+  const game=gameView({phase:'night',phaseLabel:'预言家行动·女巫行动',myRole:'witch',myTeam:'good'});
+  const self=game.players[0],second=game.players[3];
+  game.privateInfo={potions:{save:true,poison:true},nightVictim:self,nightVictims:[self,second]};
+  game.action={type:'witch',deadline:game.deadline,targets:game.players.filter(p=>p.alive),choices:['skip','save','poison'],saveTargets:[second]};
+  ui.putInRoom(game);await ui.click({do:'night-actions'});
+  assert.match(ui.html(),/今夜被刀：1 号 测试玩家、4 号 非候选玩家/);
+  await ui.click({target:'me'});await ui.click({action:'save'});
+  assert.equal(actions(ui).length,0);
+  await ui.click({target:'outside'});await ui.click({action:'save'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'witch',choice:'save',targetId:'outside',round:1,turnDeadline:game.deadline});
+  game.privateInfo.potions.save=false;game.action.choices=['skip','poison'];game.action.saveTargets=[];ui.putInRoom(game);
+  assert.doesNotMatch(ui.html(),/今夜被刀：|今夜被袭击：|data-action="save"/);
+  const count=actions(ui).length;
+  await ui.click({target:'outside'});await ui.click({action:'save'});
+  assert.equal(actions(ui).length,count);
+});
+
+test('pufferfish can explicitly use or decline its vote-end skill without a player target and rejects a stale button',async()=>{
+  const ui=await frontend();
+  const game=gameView({phase:'pufferfish',phaseLabel:'河豚行动',myRole:'pufferfish',myTeam:'good',action:{type:'pufferfish',choices:['skip','use'],targets:[]}});
+  ui.putInRoom(game);
+  assert.match(ui.html(),/data-action="use"/);
+  assert.doesNotMatch(ui.html(),/data-target=/);
+  await ui.click({action:'use'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'pufferfish',targetId:null,choice:'use',turnDeadline:game.deadline});
+  game.submitted=true;game.actionable=false;ui.putInRoom(game);
+  const count=actions(ui).length;
+  await ui.click({action:'use'});
+  assert.equal(actions(ui).length,count);
+  game.submitted=false;game.actionable=true;game.deadline+=30000;ui.putInRoom(game);
+  await ui.click({action:'skip'});
+  assert.deepEqual(actions(ui).at(-1).body,{type:'pufferfish',targetId:null,choice:'skip',turnDeadline:game.deadline});
+});

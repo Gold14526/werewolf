@@ -509,3 +509,48 @@ test('Postgres restart preserves both grouped night windows, their independent c
   assert.deepEqual(viewGame(g, witch.id).privateInfo.potions, { save: false, poison: true });
   assert.ok(g.players.every(p => p.alive));
 });
+
+test('Postgres reopens secret third-party relationships and a pending learned skill without disclosing them', async t => {
+  const store = await diskStore(t);
+  const g = game({ roles: { wolf: 2, villager: 3, guard: 1, witch: 1, cupid: 1, lonelyGirl: 1, mechanicalWolf: 1, cursedFox: 1 },
+    victory: 'all', sheriff: false, nightSeconds: 30, otherNightSeconds: 40, daySeconds: 60 });
+  const cupid = rolePlayer(g, 'cupid'), girl = rolePlayer(g, 'lonelyGirl');
+  const wolf = rolePlayer(g, 'wolf'), civilian = rolePlayer(g, 'villager'), fox = rolePlayer(g, 'cursedFox');
+  const mechanical = rolePlayer(g, 'mechanicalWolf'), guard = rolePlayer(g, 'guard');
+  assert.equal(viewGame(g, cupid.id).action.type, 'cupid');
+  submit(g, cupid.id, { type: 'cupid', targetId: wolf.id, secondTargetId: civilian.id });
+  submit(g, girl.id, { type: 'lonelyGirl', targetId: fox.id });
+  advance(g, g.deadline);
+  for (let i = 0; i < 12 && viewGame(g, mechanical.id).action?.type !== 'mechanicalWolf'; i++) advance(g, g.deadline);
+  assert.equal(viewGame(g, mechanical.id).action.type, 'mechanicalWolf');
+  const oldDeadline = g.deadline;
+  submit(g, mechanical.id, { type: 'mechanicalWolf', targetId: guard.id });
+  const before = plain(g);
+  await store.save(g);
+  const recovered = await store.reopen();
+  assert.deepEqual(withoutDeadline(recovered), withoutDeadline(before));
+  // The snapshot is saved with one second left; recovery grants the existing
+  // 30-second grace period instead of restarting the entire 40-second window.
+  assert.equal(recovered.deadline, store.now + 30_000);
+  const action = viewGame(recovered, mechanical.id).action;
+  assert.equal(action.type, 'mechanicalWolf');
+  assert.equal(action.deadline, recovered.deadline);
+  assert.equal(action.selected.targetId, guard.id);
+  assert.throws(() => act(recovered, mechanical.id,
+    { type: 'mechanicalWolf', targetId: guard.id, round: recovered.round, turnDeadline: oldDeadline }, recovered.deadline - 1), /时间已变更/);
+  for (const observer of [null, rolePlayer(recovered, 'witch').id, fox.id]) {
+    const view = viewGame(recovered, observer);
+    assert.equal(view.privateInfo.relationships, undefined);
+    assert.equal(Object.hasOwn(view, 'lovers'), false);
+    assert.equal(Object.hasOwn(view, 'factionId'), false);
+    assert.ok(view.players.every(p => !Object.hasOwn(p, 'admirationTargetId')));
+  }
+  for (const id of [cupid.id, girl.id, wolf.id, civilian.id]) {
+    const view = viewGame(recovered, id);
+    assert.equal(view.myTeam, null);
+    assert.ok(view.privateInfo.relationships.every(r => r.objectiveKnown === false));
+  }
+  advance(recovered, recovered.deadline);
+  assert.equal(viewGame(recovered, mechanical.id).myRole, 'mechanicalWolf');
+  assert.ok(viewGame(recovered, mechanical.id).privateInfo.skillMessages.some(message => message.text.includes('守卫')));
+});
