@@ -79,7 +79,7 @@ function rules(){return `<ol class="rules-list">
   <li><strong>河豚：</strong>放逐投票后可全局一次主动翻牌，带走本轮给自己投票的真实玩家，不要求自己得票最高；被放逐的河豚也可选择。平票复投与第一轮的施票者合并去重，乌鸦额外票不产生反击对象。多名河豚分别确认、统一结算，被河豚带走者不能开枪。狼刀真正杀死河豚时，天亮公开身份并使狼美人在当日白天不能发动魅惑连带，不追溯取消夜间连锁。河豚反击同时清空狼方和某一好人类别时，按本房规判狼人获胜。</li>
   <li><strong>魔镜少女：</strong>每晚可查验一名其他玩家的具体身份，整局不可主动重复选择同一人，可以放弃；选择历史按所点号码记录。查验咒狐不会使其死亡；查验机械狼显示其已经学习的身份，未学习时显示机械狼。</li>
   <li><strong>乌鸦：</strong>每晚可诅咒一人，包括自己，也可放弃，不可连续两夜主动选择同一人。目标次日放逐及平票复投额外得到一票；多名乌鸦的票分别相加，不伪造施票玩家。警长选举不受影响，目标死亡后不转移额外票。</li>
-  <li><strong>纯白之女与狼巫：</strong>纯白每夜可查验具体身份，首夜只得信息，第二夜起查到狼人会登记验杀。狼巫参加狼刀与狼聊、可以自爆，狼刀后可查验非已知狼队友，第二夜起查到纯白会登记验杀。两者可重复查验或放弃，同夜互验同时生效，死亡统一夜末结算。验杀按查验显示身份判断；机械狼学了好人身份后不会因此被纯白验杀。验杀不被普通守护或解药抵消，但梦游保护、恶灵的夜间免伤仍有效。</li>
+  <li><strong>纯白之女与狼巫：</strong>纯白每夜可查验具体身份，首夜只得信息，第二夜起查到狼人会登记验杀。狼巫参加狼刀与狼聊、可以自爆，狼刀后可查验非已知狼队友，首夜也只得信息，第二夜起查到纯白会登记验杀。两者可重复查验或放弃，同夜互验同时生效，死亡统一夜末结算。夜间结算前只剩一名真实狼人且为狼巫时，若与真实纯白互相验杀成功，并同时达成狼方胜利条件，优先按狼方胜利处理；例如屠边局中互验并刀死其余最后一神时判狼人胜，仍需经过情侣第三方和独立咒狐结算。验杀按查验显示身份判断；机械狼学了好人身份后不会因此被纯白验杀。验杀不被普通守护或解药抵消，但梦游保护、恶灵的夜间免伤仍有效。</li>
   <li><strong>机械狼：</strong>与狼队起初互不知情，不能自爆；整局可在任意一夜学习另一名玩家的真实当前身份，获得该身份的查验伪装。学习预言家或魔镜少女：下一夜起每夜查验具体身份；学习女巫：下一夜起有一瓶毒药、无解药；学习守卫：下一夜起有一次抵挡狼刀和毒药的强盾；学习猎人：当夜起获得开枪，沿用狼王的压枪死因；学习狼牌：下一夜起且接管基础狼刀后，有一次额外一刀。其他角色只提供身份信息和伪装，不复制技能。查验按所学身份显示，骑士、猎魔、熊等仍按真实狼牌判断。两个不同刀口可由女巫选择救一人；两刀同一目标会穿过普通守护和解药，但不能突破咒狐与恶灵的固有免疫。</li>
   <li><strong>丘比特：</strong>仅首夜必须连接两名不同玩家，可以包含自己；超时自动补全。恋人各自只知道对方座位与名字，丘比特也不会获知两人的身份。同为好人时帮助好人胜利，同为狼人时帮助狼人胜利；不同阵营时，丘比特与恋人成为独立第三方，需淘汰该方以外所有玩家。第三方恋人仍存活时阻止原阵营提前结束；恋人全部出局后，幸存丘比特不单独阻止胜负。恋人真正出局引发另一方殉情，不能开枪，仍继续其他被动链接。</li>
   <li><strong>孤独少女：</strong>仅首夜必须选择另一名玩家作为崇拜对象，不知道其身份，对方也不会收到通知。最终胜负与该对象一致，可跟随一个具体第三方；不继承技能、狼刀或狼聊，不因对象死亡殉情，即使自己先出局仍按对象结果记录战绩。查验始终显示好人，屠边计为村民。多名少女的跟随链循环且无法指向其他阵营时按好人目标处理；被连接为恋人也仍跟随崇拜对象，但保留殉情关系。</li>
@@ -575,6 +575,7 @@ function privateInfo(g,wolfView){
   if(role.usedTargetIds?.length)reminders.push(`${g.myRole==='mirrorGirl'?'本局已查验':'本局已交换'}：${role.usedTargetIds.map(id=>personLabel(g,id)).join('、')}`);
   if(g.myRole==='miracleMerchant')reminders.push(`赠送机会：${role.used?'已使用':'尚未使用'}`);
   if(role.availableFromRound>g.round)reminders.push(`第 ${escape(role.availableFromRound)} 夜起可以发动技能`);
+  if(['pureWhiteGirl','wolfShaman'].includes(g.myRole))reminders.push(g.round===1?'首夜查验只获得身份信息，不会验杀。':'从第二夜起可验杀，死亡在夜末统一结算；请按夜次查看查验记录，查到身份不代表目标已经出局。');
   if(g.myRole==='hiddenWolf')reminders.push(role.inheritedKnife?'已接刀，可以参与狼人袭击。':'尚未接刀；认识同伴，但不能读取狼队频道和刀口。');
   if(role.delayedDeath)reminders.push(g.myRole==='whiteCat'?`白猫延命已触发，将在${role.expiresAfterVoteRound!=null?'第 '+escape(role.expiresAfterVoteRound)+' 天起首次完成的':'下一次'}放逐投票结束后结算离场；若投票及连锁已分出胜负，则先结算胜负。`:'血月延命已触发，将在下一天结算死亡。');
   if(g.myRole==='mechanicalWolf'&&role.kind)reminders.push(`已学能力：${{seer:'身份查验',poison:'一次毒药',guard:'一次强盾',gun:'出局开枪',doubleKnife:'额外一刀',none:'身份伪装'}[role.kind]||'身份伪装'}${role.used?' · 一次性能力已使用':''}`);
@@ -647,6 +648,7 @@ function actionPanel(g){
   const header=transfer?'移交或撕毁警徽':night?nightLabels[night.type]+(lucky||learned?' · '+(giftLabels[action.skill]||'技能'):'')+(thief?' · 选择身份牌':' · 选择目标'):'选择目标';
   return `<div class="action-panel"><strong>${night?header:`${escape(g.phaseLabel)} · ${header}`}</strong>
     ${night?confirmedNightChoice(g):''}
+    ${['pureWhiteGirl','wolfShaman'].includes(night?.type)?`<p>${g.round===1?'首夜只查验身份，不会验杀。':`本夜验到${night.type==='wolfShaman'?'纯白之女':'狼人'}会登记验杀。`}查验结果在本阶段结束后给出，死亡统一在夜末结算；普通守护与解药不能抵消验杀，混合房规中的梦游保护仍有效。</p>`:''}
     ${transfer?'<p>选择一位存活玩家接任警长，或撕毁警徽。</p>':''}
     ${magician?`<p>选择两名不同玩家交换技能目标，点击已选玩家可以取消。每个座位整局只能参与一次交换，所有魔术师共享已交换名单。</p><p class="lg-target-summary" aria-live="polite">已选择 ${Number(Boolean(state.target))+Number(Boolean(state.secondTarget))} / 2 人：${personLabel(g,state.target)} ↔ ${personLabel(g,state.secondTarget)}</p>`:''}
     ${cupid?`<p>选择两名不同的玩家成为恋人，点击已选玩家可以取消。</p><p class="lg-target-summary" aria-live="polite">已选择 ${Number(Boolean(state.target))+Number(Boolean(state.secondTarget))} / 2 人：${personLabel(g,state.target)} ♥ ${personLabel(g,state.secondTarget)}</p>`:''}
