@@ -241,6 +241,154 @@ test('pure white girl and wolf shaman may repeat first-night inspections and eli
   assert(member(g, 'wolf').alive);
 });
 
+test('the last wolf shaman wins a mutual inspection only when that night also completes the configured wolf victory', () => {
+  const cases = [
+    { name: 'official last-god knife', winner: 'wolf' },
+    { name: 'another god survives', attack: false, winner: 'good' },
+    { name: 'all-good victory still has villagers', victory: 'all', winner: 'good' },
+    { name: 'another pure white girl survives', pureCount: 2, winner: 'good' },
+    { name: 'another pure white girl already died', pureCount: 2, killExtraFirst: true, winner: 'wolf' },
+    { name: 'pure white sheriff awaits a badge transfer', sheriffRole: 'pureWhiteGirl', winner: 'wolf' },
+    { name: 'last wolf sheriff awaits a badge transfer', sheriffRole: 'wolfShaman', winner: 'wolf' },
+    { name: 'white cat remains a living god during its delay', otherGod: 'whiteCat', winner: 'good' },
+  ];
+  for (const c of cases) {
+    const otherGod = c.otherGod ?? 'seer';
+    let g = game({ wolfShaman: 1, pureWhiteGirl: c.pureCount ?? 1, [otherGod]: 1, villager: 3 },
+      { victory: c.victory ?? 'side', sheriff: Boolean(c.sheriffRole) });
+    night(g, (p, a) => { if (c.killExtraFirst && a.type === 'wolf') choose(g, p, members(g, 'pureWhiteGirl')[1]); });
+    if (c.sheriffRole) {
+      submit(g, member(g, c.sheriffRole), { choice: 'join' });
+      advance(g, g.deadline);
+    }
+    nextNight(g);
+    g = JSON.parse(JSON.stringify(g)); // Restore the ordinary persisted state before the decisive night.
+    const pure = member(g, 'pureWhiteGirl'), shaman = member(g, 'wolfShaman'), lastGod = member(g, otherGod);
+    night(g, (p, a) => {
+      if (a.type === 'wolf' && c.attack !== false) choose(g, p, lastGod);
+      if (a.type === 'pureWhiteGirl' && p.id === pure.id) choose(g, p, shaman);
+      if (a.type === 'wolfShaman') choose(g, p, pure);
+    });
+    assert.equal(g.winner, c.winner, c.name);
+    dead(g, pure); dead(g, shaman);
+    assert.equal(lastGod.alive, c.attack === false || otherGod === 'whiteCat', c.name);
+    const inspections = g.audit.filter(entry => entry.inspectionKill).map(entry => entry.inspectionKill);
+    assert.deepEqual(inspections, [
+      { sourceId: pure.id, targetId: shaman.id, skill: 'pureWhiteGirl' },
+      { sourceId: shaman.id, targetId: pure.id, skill: 'wolfShaman' },
+    ], c.name);
+    for (const p of g.players) assert.equal(playerWon(g, p.id), c.winner === 'wolf' ? p.id === shaman.id : p.id !== shaman.id, c.name);
+  }
+});
+
+test('ordinary knife and poison still give good priority when the last wolf and last god die together', () => {
+  const g = game({ wolfShaman: 1, pureWhiteGirl: 1, witch: 1, villager: 3 }, { victory: 'side' });
+  const pure = member(g, 'pureWhiteGirl'), shaman = member(g, 'wolfShaman'), witch = member(g, 'witch');
+  night(g, (p, a) => { if (a.type === 'wolf') choose(g, p, pure); });
+  nextNight(g);
+  night(g, (p, a) => {
+    if (a.type === 'wolf') choose(g, p, witch);
+    if (a.type === 'witch') choose(g, p, shaman, { choice: 'poison' });
+  });
+  dead(g, shaman); dead(g, witch);
+  assert.equal(g.winner, 'good');
+  assert(!g.audit.some(entry => entry.inspectionKill));
+});
+
+test('a dream-blocked inspection is not a mutual kill even when a forced relationship later kills the shaman', () => {
+  const g = game({ wolfShaman: 1, pureWhiteGirl: 1, dreamer: 1, cupid: 1, villager: 3 }, { victory: 'side' });
+  const pure = member(g, 'pureWhiteGirl'), shaman = member(g, 'wolfShaman'), dreamer = member(g, 'dreamer');
+  night(g, (p, a) => {
+    if (a.type === 'cupid') choose(g, p, pure, { secondTargetId: shaman.id });
+    if (a.type === 'dreamer') choose(g, p, member(g, 'villager'));
+  });
+  nextNight(g);
+  night(g, (p, a) => {
+    if (a.type === 'dreamer') choose(g, p, shaman);
+    if (a.type === 'wolf') choose(g, p, dreamer);
+    if (a.type === 'pureWhiteGirl') choose(g, p, shaman);
+    if (a.type === 'wolfShaman') choose(g, p, pure);
+  });
+  dead(g, pure); dead(g, shaman); dead(g, dreamer);
+  assert.equal(g.winner, 'good');
+  assert.equal(g.night.damageEvents.filter(event => event.cause === 'inspection').length, 2);
+  assert.deepEqual(g.audit.filter(entry => entry.inspectionKill).map(entry => entry.inspectionKill),
+    [{ sourceId: shaman.id, targetId: pure.id, skill: 'wolfShaman' }]);
+});
+
+test('magician redirects the actual mutual inspection without confusing the selected seat with the casualty', () => {
+  const g = game({ wolfShaman: 1, pureWhiteGirl: 1, magician: 1, villager: 3 }, { victory: 'side' });
+  const pure = member(g, 'pureWhiteGirl'), shaman = member(g, 'wolfShaman'), magician = member(g, 'magician'), decoy = member(g, 'villager');
+  night(g); nextNight(g);
+  night(g, (p, a) => {
+    if (a.type === 'magician') choose(g, p, pure, { secondTargetId: decoy.id });
+    if (a.type === 'wolf') choose(g, p, magician);
+    if (a.type === 'pureWhiteGirl') choose(g, p, shaman);
+    if (a.type === 'wolfShaman') choose(g, p, decoy);
+  });
+  assert.equal(g.winner, 'wolf');
+  assert(decoy.alive);
+  assert.equal(view(g, shaman).privateInfo.results.at(-1).id, decoy.id);
+  assert(g.audit.some(entry => entry.inspectionKill?.sourceId === shaman.id && entry.inspectionKill.targetId === pure.id));
+});
+
+test('a mechanical pure-white disguise does not turn two different inspection casualties into a mutual pair', () => {
+  const g = game({ wolfShaman: 1, mechanicalWolf: 1, pureWhiteGirl: 1, seer: 1, villager: 3 }, { victory: 'side' });
+  const pure = member(g, 'pureWhiteGirl'), shaman = member(g, 'wolfShaman'), mechanical = member(g, 'mechanicalWolf');
+  night(g, (p, a) => {
+    if (a.type === 'mechanicalWolf') choose(g, p, pure);
+    if (a.type === 'wolf') choose(g, p, member(g, 'seer'));
+  });
+  nextNight(g);
+  night(g, (p, a) => {
+    if (a.type === 'wolf') choose(g, p, pure);
+    if (a.type === 'pureWhiteGirl') choose(g, p, shaman);
+    if (a.type === 'wolfShaman') choose(g, p, mechanical);
+  });
+  dead(g, pure); dead(g, shaman); dead(g, mechanical);
+  assert.equal(g.winner, 'good');
+  assert.equal(view(g, shaman).privateInfo.results.at(-1).role, 'pureWhiteGirl');
+  assert(g.audit.some(entry => entry.inspectionKill?.sourceId === shaman.id && entry.inspectionKill.targetId === mechanical.id));
+});
+
+test('an independent cursed fox still intercepts the last-shaman mutual-inspection victory', () => {
+  const g = game({ wolfShaman: 1, pureWhiteGirl: 1, seer: 1, cursedFox: 1, villager: 3 }, { victory: 'side' });
+  const pure = member(g, 'pureWhiteGirl'), shaman = member(g, 'wolfShaman'), fox = member(g, 'cursedFox');
+  night(g); nextNight(g);
+  night(g, (p, a) => {
+    if (a.type === 'wolf') choose(g, p, member(g, 'seer'));
+    if (a.type === 'pureWhiteGirl') choose(g, p, shaman);
+    if (a.type === 'wolfShaman') choose(g, p, pure);
+  });
+  assert.equal(g.winner, 'third');
+  assert.equal(g.factionId, `fox:${fox.id}`);
+  assert.deepEqual(g.winnerIds, [fox.id]);
+});
+
+test('surviving third-party lovers block mutual-inspection priority and continue through a restored later night', () => {
+  let g = game({ wolfShaman: 1, pureWhiteGirl: 1, seer: 1, cursedFox: 1, cupid: 1, villager: 3 }, { victory: 'side' });
+  const foxId = member(g, 'cursedFox').id, loverId = member(g, 'villager').id, cupidId = member(g, 'cupid').id;
+  night(g, (p, a) => { if (a.type === 'cupid') choose(g, p, member(g, 'cursedFox'), { secondTargetId: loverId }); });
+  nextNight(g);
+  night(g, (p, a) => {
+    if (a.type === 'wolf') choose(g, p, member(g, 'seer'));
+    if (a.type === 'pureWhiteGirl') choose(g, p, member(g, 'wolfShaman'));
+    if (a.type === 'wolfShaman') choose(g, p, member(g, 'pureWhiteGirl'));
+  });
+  assert.equal(g.winner, null);
+  assert.equal(g.phase, 'discussion');
+  g = JSON.parse(JSON.stringify(g));
+  const outsiders = members(g, 'villager').filter(p => p.id !== loverId);
+  exile(g, outsiders[0]);
+  nextNight(g); night(g);
+  assert.equal(g.winner, null);
+  assert.equal(g.audit.filter(entry => entry.inspectionKill).length, 2);
+  exile(g, outsiders[1]);
+  assert.equal(g.winner, 'third');
+  assert.equal(g.factionId, `lovers:${cupidId}`);
+  assert.deepEqual(new Set(g.winnerIds), new Set([cupidId, foxId, loverId]));
+});
+
 test('mechanical learning grants the documented inventory without changing its real wolf identity', () => {
   for (const [role, kind] of [['villager', 'none'], ['seer', 'seer'], ['mirrorGirl', 'seer'], ['witch', 'poison'], ['guard', 'guard'], ['hunter', 'gun'], ['wolf', 'doubleKnife']]) {
     const roles = { wolf: 1, mechanicalWolf: 1, villager: 4 };
