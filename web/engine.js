@@ -676,7 +676,7 @@ function beginVote(game, now) {
 // Compute the entire connected casualty batch before marking anyone dead. In
 // particular, a later poison or forced dream death must suppress an earlier gun.
 // Targets have already been redirected by the skill that produced the event.
-function eliminateBatch(game, events, context = 'day', now = Date.now()) {
+function eliminateBatch(game, events, context = 'day', now = Date.now(), resolvedEvents = null) {
   const deaths = new Map(), queue = [], publicCharms = new Map();
   const add = (id, cause, sourceId = null) => {
     const target = player(game, id);
@@ -703,8 +703,8 @@ function eliminateBatch(game, events, context = 'day', now = Date.now()) {
     return true;
   };
   for (const event of events) {
-    const { targetId, cause, sourceId } = Array.isArray(event) ? { targetId: event[0], cause: event[1] } : event;
-    add(targetId, cause, sourceId);
+    const resolved = Array.isArray(event) ? { targetId: event[0], cause: event[1] } : event;
+    if (add(resolved.targetId, resolved.cause, resolved.sourceId) && resolvedEvents) resolvedEvents.push({ ...resolved });
   }
   for (let at = 0; at < queue.length; at++) {
     const { id, cause } = queue[at], target = player(game, id);
@@ -747,7 +747,7 @@ function finishElimination(game, id, now) {
     addLog(game, `${actor.seat} 号玩家出局。`, now);
   }
 }
-function finishOrResume(game, resume, now) {
+function finishOrResume(game, resume, now, nightWolfPriority = false) {
   if (game.pendingPufferfish?.length) {
     game.resume = resume;
     setPhase(game, 'pufferfish', now);
@@ -756,7 +756,7 @@ function finishOrResume(game, resume, now) {
   }
   // Count a whole night or ability's eliminations together before offering any death actions.
   const hasDeathTurn = game.pendingHunters.length || game.pendingBadgeId || game.lastWordsQueue.length || game.pendingVoteExpiry;
-  if (checkWinner(game, now, !hasDeathTurn)) return;
+  if (checkWinner(game, now, !hasDeathTurn, nightWolfPriority)) return;
   delete game.pufferfishVictoryPriority;
   if (game.pendingVoteExpiry) {
     delete game.pendingVoteExpiry;
@@ -833,7 +833,20 @@ function resolveNight(game, now, resume = 'discussion') {
       addAudit(game, `${knight.seat} 号恶灵骑士反伤 ${targetLabel(game, candidates[0].sourceId)}。`, now);
     }
   }
-  const casualtyIds = eliminateBatch(game, deaths, 'night', now);
+  const wolvesBefore = live(game).filter(p => isWolfRole(p.role));
+  const resolvedEvents = [];
+  const casualtyIds = eliminateBatch(game, deaths, 'night', now, resolvedEvents);
+  // Only accepted lethal events count: a queued inspection may have been
+  // absorbed by dreaming, intrinsic immunity or a delayed-death ability.
+  const inspectionKills = resolvedEvents.filter(event => event.cause === 'inspection' && ['pureWhiteGirl', 'wolfShaman'].includes(event.skill));
+  for (const { sourceId, targetId, skill } of inspectionKills) {
+    const entry = addAudit(game, `${targetLabel(game, sourceId)}${ROLE_INFO[skill].name}的验杀实际生效，${targetLabel(game, targetId)} 因验杀出局。`, now);
+    entry.inspectionKill = { sourceId, targetId, skill };
+  }
+  const lastShaman = wolvesBefore.length === 1 && wolvesBefore[0].role === 'wolfShaman' ? wolvesBefore[0] : null;
+  const mutualInspection = Boolean(lastShaman && inspectionKills.some(event =>
+    event.skill === 'wolfShaman' && event.sourceId === lastShaman.id && player(game, event.targetId)?.role === 'pureWhiteGirl' &&
+    inspectionKills.some(other => other.skill === 'pureWhiteGirl' && other.sourceId === event.targetId && other.targetId === lastShaman.id)));
   // The last blood moon gets its final attack before its delayed departure. A
   // completed wolf victory ends the game; otherwise the delayed wolf now dies.
   const doomed = live(game).filter(p => p.bloodMoonDoomRound === game.round);
@@ -855,7 +868,9 @@ function resolveNight(game, now, resume = 'discussion') {
     game.bearResult = { round: game.round, roared };
     addLog(game, roared ? '熊咆哮了。' : '熊没有咆哮。', now);
   }
-  finishOrResume(game, resume, now);
+  // The official pure-white/shaman tie is local to this resolved night. Never
+  // persist a priority flag that could outlive a surviving third-party faction.
+  finishOrResume(game, resume, now, mutualInspection);
 }
 function activeThirdLovers(game) { return game.lovers?.team === 'third' && game.lovers.ids.some(id => isStanding(game, player(game, id))); }
 function wolfVictoryReached(game) {
@@ -863,7 +878,7 @@ function wolfVictoryReached(game) {
   return game.config.victory === 'all' ? !living.some(p => !isWolfRole(p.role) && p.role !== 'cursedFox' && (p.role !== 'cupid' || playerTeam(game, p.id) === 'good')) :
     !living.some(p => sideCategory(p.role) === 'villager') || !living.some(p => sideCategory(p.role) === 'god');
 }
-function checkWinner(game, now, includeAfkDraw = true) {
+function checkWinner(game, now, includeAfkDraw = true, nightWolfPriority = false) {
   if (game.pendingPufferfish?.length || game.players.some(p => p.role === 'thief')) return false;
   const living = live(game);
   let winner = null, factionId = null, winnerLabel = null;
@@ -874,7 +889,7 @@ function checkWinner(game, now, includeAfkDraw = true) {
       winner = 'third'; factionId = loversFaction; winnerLabel = '情侣第三方胜利';
     }
   } else {
-    if ((game.beautyExilePriority || game.pufferfishVictoryPriority) && wolfVictoryReached(game)) winner = 'wolf';
+    if ((nightWolfPriority || game.beautyExilePriority || game.pufferfishVictoryPriority) && wolfVictoryReached(game)) winner = 'wolf';
     else if (!living.some(p => isWolfRole(p.role))) winner = 'good';
     else if (wolfVictoryReached(game)) winner = 'wolf';
     if (winner) {
